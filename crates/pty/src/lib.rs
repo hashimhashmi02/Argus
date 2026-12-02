@@ -59,6 +59,22 @@ pub struct SpawnConfig {
     pub scrub_env_prefixes: Vec<String>,
 }
 
+/// Whether an environment variable called `name` is scrubbed by `prefixes`.
+///
+/// Case-insensitive, because Windows environment variable names are:
+/// `Argus_Token` and `ARGUS_TOKEN` are the same variable to the OS, and a scrub
+/// rule that only catches one spelling is a scrub rule that does not work.
+///
+/// Separate from the spawn so the rule can be tested on names alone. Testing it
+/// through a real environment would mean changing the test process's own,
+/// which every other test running at the same moment would see.
+pub fn is_scrubbed(name: &str, prefixes: &[String]) -> bool {
+    let name = name.to_uppercase();
+    prefixes
+        .iter()
+        .any(|prefix| name.starts_with(prefix.to_uppercase().as_str()))
+}
+
 impl SpawnConfig {
     /// A config for `program` with Argus's default 120x30 grid and default
     /// scrubbing.
@@ -124,4 +140,36 @@ pub trait PtyProcess: Send {
 
     /// Poll for exit without blocking. `Ok(None)` means still running.
     fn try_wait(&mut self) -> anyhow::Result<Option<ExitStatus>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_scrubbed;
+
+    fn prefixes(list: &[&str]) -> Vec<String> {
+        list.iter().map(|p| p.to_string()).collect()
+    }
+
+    #[test]
+    fn a_prefix_matches_every_variable_that_starts_with_it() {
+        let rules = prefixes(&["ARGUS_"]);
+        assert!(is_scrubbed("ARGUS_TOKEN", &rules));
+        assert!(is_scrubbed("ARGUS_", &rules));
+        assert!(!is_scrubbed("ARGUS", &rules), "the prefix itself is longer");
+        assert!(
+            !is_scrubbed("MY_ARGUS_TOKEN", &rules),
+            "a prefix, not a substring"
+        );
+    }
+
+    #[test]
+    fn matching_ignores_case_on_both_sides() {
+        assert!(is_scrubbed("Argus_Token", &prefixes(&["ARGUS_"])));
+        assert!(is_scrubbed("ARGUS_TOKEN", &prefixes(&["argus_"])));
+    }
+
+    #[test]
+    fn no_prefixes_scrub_nothing() {
+        assert!(!is_scrubbed("ARGUS_TOKEN", &[]));
+    }
 }
