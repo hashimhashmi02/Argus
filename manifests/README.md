@@ -176,15 +176,25 @@ lines, but keep the region as tight as the prompt allows.
 engine: idle at a prompt, working during a command, NEEDS YOU at a `(y/n)`
 question, and back to idle once answered.
 
-`claude-code.json` is **partly** verified, against Claude Code v2.1.142 running
-under the engine:
+`claude-code.json` is verified against Claude Code v2.1.142 running under the
+engine, except for the trust prompt. The screens it was checked against are kept
+as test fixtures in `crates/manifest/tests/fixtures/claude-code/`:
 
 | Rule | Status |
 |---|---|
-| `input-box-idle` | Verified. The input box is a `❯` line (`>` in earlier releases) between two horizontal rules. |
+| `input-box-idle` | Verified. The input box is a `❯` or `>` line between two horizontal rules, with or without a greyed-out suggested prompt in it. |
 | `busy-spinner` | Verified. The spinner is a glyph and a verb ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. |
-| `permission-prompt`, `trust-prompt`, `numbered-choice` | **Not yet seen live.** Reaching a permission prompt needs a logged-in `claude`, and the test session's login had expired. |
+| `permission-prompt` | Verified on the file-write prompt (`Do you want to create hello.txt?`) and the shell-command prompt (`Do you want to proceed?`). `approve` (Enter) picks "1. Yes"; `deny` (Esc) cancels. |
+| `numbered-choice` | Verified on the AskUserQuestion menu (`> 1. Red`). |
+| `trust-prompt` | **Not seen live.** Claude Code showed no trust dialog on the capturing machine, even in a new git repository with a project `.mcp.json`, so the pattern is still the documented question. |
 | `new_session_args` / `resume` | Verified: a session started with `--session-id`, lost in an engine crash and resumed with `--resume`, comes back showing the conversation it had. |
+
+The two dialog rules require Claude Code's dialog footer, `Esc to cancel`, after
+what they match. Without it, both matched plain text. Your own prompt starting
+`1.` is echoed as `> 1. ...`, exactly the shape of a menu's first option. A
+reply in which Claude asks "Do you want to…?" reads like the permission prompt.
+Either left an idle session marked NEEDS YOU for as long as the text stayed on
+screen. Only a dialog has the footer.
 
 The idle rule has been wrong twice in ways no fixture would have caught: first
 it expected a `│ >` bordered box that no longer exists, then Claude Code
