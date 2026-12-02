@@ -18,7 +18,7 @@ duplicate rule name fails CI rather than a session.
 | `launch.new_session_args` | Appended to `launch.args` for a fresh session only. |
 | `launch.on.<platform>` | Per-platform overrides of the three fields above. See below. |
 | `resume.args` | Appended to `launch.args`, in place of `new_session_args`, to reattach to previous work. Omit if the CLI cannot resume. |
-| `env_scrub_prefixes` | Environment variables to strip before spawning, matched by prefix, case-insensitively. |
+| `env_scrub_prefixes` | Environment variables to strip before spawning, matched by prefix, case-insensitively. Added to the engine's own list, which every agent gets anyway: `ARGUS_`, and a launching Claude Code session's identity (see `ALWAYS_SCRUBBED` in `argus-session`). |
 | `keys.approve` / `keys.deny` | What to send to answer a prompt. |
 | `timing.idle_debounce_ms` | Override how long an idle screen must persist before the session is called idle. |
 | `rules` | Screen-match rules, below. |

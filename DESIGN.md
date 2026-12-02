@@ -856,10 +856,25 @@ failure modes of the primitives involved.
    moment they need it most. Implemented in step 7 — see
    [Surviving a restart](#surviving-a-restart).
 
-4. **Spawned agents do not inherit the identity of Argus.** Environment variables
-   are scrubbed by prefix before spawn, so credentials and identity meant for the
-   orchestrator never reach the thing being orchestrated. Prefix matching is
-   case-insensitive, because Windows environment variable names are.
+4. **Spawned agents do not inherit the identity of Argus, or of whatever started
+   Argus.** Environment variables are scrubbed by prefix before spawn, so
+   credentials and identity meant for the orchestrator never reach the thing
+   being orchestrated. Prefix matching is case-insensitive, because Windows
+   environment variable names are.
+
+   Two lists apply. Each manifest names its own. Then `ALWAYS_SCRUBBED`, in
+   `argus-session`, applies to every agent whatever its manifest says. It holds
+   `ARGUS_`, so a manifest that forgets cannot leak Argus's identity. It also
+   holds the variables by which a Claude Code session identifies itself and
+   reaches the app hosting it: session ids, account and email, a messaging
+   socket and token, and `CLAUDECODE`, the marker that makes a nested `claude`
+   refuse to start. Start the engine from a Claude Code terminal, which
+   developers on Argus do, and without that list every agent inherited all of
+   it. It lists identity and connections only. A setting such as
+   `CLAUDE_CODE_USE_BEDROCK` is something a user sets for their agents on
+   purpose, so it passes through; a test pins both sides, and another runs the
+   real engine binary with those variables set and reads what a shell
+   receives.
 
 ## Build order
 
