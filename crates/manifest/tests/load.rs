@@ -430,6 +430,50 @@ fn the_claude_code_manifest_classifies_a_busy_screen() {
     assert_eq!(matched.rule.as_deref(), Some("busy-spinner"));
 }
 
+/// A real Claude Code screen from `tests/fixtures/claude-code`, one row per
+/// line. See the README there for how each was captured.
+fn claude_code_screen(name: &str) -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("claude-code")
+        .join(format!("{name}.txt"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("could not read {}: {e}", path.display()))
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn real_claude_code_screens_are_classified_as_they_should_be() {
+    let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
+
+    let expected = [
+        ("idle-welcome", Status::Idle, "input-box-idle"),
+        ("working-spinner", Status::Working, "busy-spinner"),
+        (
+            "permission-create-file",
+            Status::NeedsYou,
+            "permission-prompt",
+        ),
+        ("idle-after-approve", Status::Idle, "input-box-idle"),
+        ("idle-with-suggestion", Status::Idle, "input-box-idle"),
+        ("permission-bash", Status::NeedsYou, "permission-prompt"),
+        ("idle-after-deny", Status::Idle, "input-box-idle"),
+        ("question-menu", Status::NeedsYou, "numbered-choice"),
+    ];
+
+    for (name, status, rule) in expected {
+        let matched = agent.classify(&claude_code_screen(name));
+        assert_eq!(
+            (matched.status, matched.rule.as_deref()),
+            (Some(status), Some(rule)),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn a_blocker_outranks_the_spinner_on_the_claude_code_manifest() {
     // Both are on screen at once during a permission prompt mid-turn.

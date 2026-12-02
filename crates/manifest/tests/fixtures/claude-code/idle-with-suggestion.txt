@@ -1,0 +1,30 @@
+│                      ▝▜█████▛▘                     │ Bug fixes and reliability improvements                          │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                          │
+│      Opus 4.7 (1M context) · Claude Pro ·          │ Cost estimates (`/cost`, status line, `--max-budget-usd`) now … │
+│      you@example.com's Organization                │ /release-notes for more                                         │
+│ ~\code\demo                                        │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+> Create a file named hello.txt containing the single word hi. Do nothing else.
+
+● Write(hello.txt)
+  ⎿  Wrote 1 lines to hello.txt
+      1 hi
+
+● Done.
+
+✻ Brewed for 21s
+
+> Run the shell command: echo argus-probe. Do nothing else.
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Worked for 4s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> delete hello.txt
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k
+  ← for agents
