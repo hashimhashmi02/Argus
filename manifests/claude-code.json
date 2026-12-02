@@ -21,9 +21,9 @@
     {
       "name": "permission-prompt",
       "status": "needs_you",
-      "pattern": "Do you want to .*\\?",
+      "pattern": "(?s)Do you want to [^\\n]*\\?.*Esc to cancel",
       "priority": 100,
-      "region": { "last_lines": 12 }
+      "region": { "last_lines": 16 }
     },
     {
       "name": "trust-prompt",
@@ -35,9 +35,9 @@
     {
       "name": "numbered-choice",
       "status": "needs_you",
-      "pattern": "(?m)^[^\\n]*[>❯]\\s*\\d+\\.\\s+\\S",
+      "pattern": "(?ms)^[^\\n]*[>❯]\\s*\\d+\\.\\s+\\S.*Esc to cancel",
       "priority": 90,
-      "region": { "last_lines": 12 }
+      "region": { "last_lines": 20 }
     },
     {
       "name": "busy-spinner",

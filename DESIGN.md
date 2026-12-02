@@ -287,6 +287,20 @@ Regions now count back from the last line with content. The broader lesson is
 why `crates/session/tests/live.rs` drives a real process: the composition has
 failure modes that none of its parts have on their own.
 
+Step 16 found the same thing in the manifest itself. Claude Code's prompt rules
+had been tested only against screens typed from memory, and they passed. Watched
+live through Argus, they rang the bell on two idle sessions:
+
+- one whose user had typed a numbered list, echoed as `> 1. ...`, the shape of
+  a menu;
+- one whose reply asked "Do you want to deploy now?", the words of a
+  permission prompt.
+
+What separates a real dialog is its footer, `Esc to cancel`, and the typed
+screens had never had one. The captured screens are now kept as fixtures. A rule
+is tested against what the agent actually draws, and the next false bell found
+live becomes one more fixture.
+
 ### What the client found
 
 Building `argus-cli` before any UI was meant to flush out problems while they
@@ -856,10 +870,25 @@ failure modes of the primitives involved.
    moment they need it most. Implemented in step 7 — see
    [Surviving a restart](#surviving-a-restart).
 
-4. **Spawned agents do not inherit the identity of Argus.** Environment variables
-   are scrubbed by prefix before spawn, so credentials and identity meant for the
-   orchestrator never reach the thing being orchestrated. Prefix matching is
-   case-insensitive, because Windows environment variable names are.
+4. **Spawned agents do not inherit the identity of Argus, or of whatever started
+   Argus.** Environment variables are scrubbed by prefix before spawn, so
+   credentials and identity meant for the orchestrator never reach the thing
+   being orchestrated. Prefix matching is case-insensitive, because Windows
+   environment variable names are.
+
+   Two lists apply. Each manifest names its own. Then `ALWAYS_SCRUBBED`, in
+   `argus-session`, applies to every agent whatever its manifest says. It holds
+   `ARGUS_`, so a manifest that forgets cannot leak Argus's identity. It also
+   holds the variables by which a Claude Code session identifies itself and
+   reaches the app hosting it: session ids, account and email, a messaging
+   socket and token, and `CLAUDECODE`, the marker that makes a nested `claude`
+   refuse to start. Start the engine from a Claude Code terminal, which
+   developers on Argus do, and without that list every agent inherited all of
+   it. It lists identity and connections only. A setting such as
+   `CLAUDE_CODE_USE_BEDROCK` is something a user sets for their agents on
+   purpose, so it passes through; a test pins both sides, and another runs the
+   real engine binary with those variables set and reads what a shell
+   receives.
 
 ## Build order
 
@@ -889,6 +918,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 14c | The engine, the CLI and the whole suite run on Linux and macOS | **done** |
 | 14d | `remote_watchers`, so the window says when someone else is watching | **done** |
 | 15 | `launch.on`: a manifest names a program per platform, so the shipped agents run where the engine does | **done** |
+| 16 | Claude Code's prompt rules checked against live screens, and a launching session's identity scrubbed from every agent | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.

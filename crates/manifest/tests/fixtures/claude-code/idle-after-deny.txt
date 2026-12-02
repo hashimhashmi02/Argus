@@ -1,0 +1,30 @@
+│ ~\code\demo                                        │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+> Create a file named hello.txt containing the single word hi. Do nothing else.
+
+● Write(hello.txt)
+  ⎿  Wrote 1 lines to hello.txt
+      1 hi
+
+● Done.
+
+✻ Brewed for 21s
+
+> Run the shell command: echo argus-probe. Do nothing else.
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Worked for 4s
+
+> Run the shell command: mkdir probe-dir. Do nothing else.
+
+  Ran 1 shell command
+                                                                                                      ◉ xhigh · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k
+  ← for agents

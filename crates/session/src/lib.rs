@@ -84,6 +84,50 @@ pub use stream::{Repaint, STREAM_DEPTH, StreamItem, Watch};
 /// arrive long after the screen it was meant for.
 const COMMAND_DEPTH: usize = 32;
 
+/// Environment variables no agent inherits, whatever its manifest says.
+///
+/// Two kinds. `ARGUS_` is Argus's own identity -- the orchestrator's, not the
+/// orchestrated's -- and used to be scrubbed only when a manifest remembered to
+/// list it. The rest identify, or connect to, a Claude Code session that
+/// started the engine: a developer running `argus-engine` from a Claude Code
+/// terminal, or the desktop app's own sessions, hands all of these down. They
+/// are that session's ids, its account and email, and a socket and token that
+/// talk to the app hosting it. Every agent, shells included, would inherit
+/// them. And `CLAUDECODE` alone is enough to make a `claude` agent believe it
+/// is nested inside another session.
+///
+/// Identity and connections only, not configuration. `CLAUDE_CODE_USE_BEDROCK`
+/// and its kind are settings a user may set on purpose for the agents Argus
+/// runs, and they pass through. The test beside this list pins both sides.
+pub const ALWAYS_SCRUBBED: &[&str] = &[
+    "ARGUS_",
+    "CLAUDECODE",
+    "CLAUDE_CODE_SESSION_",
+    "CLAUDE_CODE_HOST_",
+    "CLAUDE_CODE_CHILD_",
+    "CLAUDE_CODE_MESSAGING_",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_CODE_SDK_",
+    "CLAUDE_AGENT_SDK_",
+    "CLAUDE_CODE_ACCOUNT_",
+    "CLAUDE_CODE_ORGANIZATION_",
+    "CLAUDE_CODE_USER_EMAIL",
+    "CLAUDE_PID",
+    "AI_AGENT",
+];
+
+/// What to scrub for an agent: [`ALWAYS_SCRUBBED`], then its manifest's own.
+fn scrub_prefixes(from_manifest: &[String]) -> Vec<String> {
+    let mut prefixes: Vec<String> = ALWAYS_SCRUBBED.iter().map(|p| p.to_string()).collect();
+    for prefix in from_manifest {
+        if !prefixes.iter().any(|p| p.eq_ignore_ascii_case(prefix)) {
+            prefixes.push(prefix.clone());
+        }
+    }
+    prefixes
+}
+
 /// A running agent session.
 ///
 /// Dropping a `Session` does **not** kill the child: the task holds everything
@@ -130,7 +174,7 @@ impl Session {
         let mut spawn_config = SpawnConfig::new(program)
             .args(args)
             .size(config.cols, config.rows);
-        spawn_config.scrub_env_prefixes = manifest.env_scrub_prefixes.clone();
+        spawn_config.scrub_env_prefixes = scrub_prefixes(&manifest.env_scrub_prefixes);
         if let Some(cwd) = &config.cwd {
             spawn_config = spawn_config.cwd(cwd);
         }
@@ -182,5 +226,80 @@ impl Session {
     /// Wait for the child to exit and the session to finish draining.
     pub async fn wait(self) -> Result<()> {
         self.task.await.context("session task panicked")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ALWAYS_SCRUBBED, scrub_prefixes};
+    use argus_pty::is_scrubbed;
+
+    /// Every variable a Claude Code desktop session handed to a shell it
+    /// started, as observed on 2026-12-02 with Claude Code 2.1, sorted by
+    /// whether an agent may have it. Values omitted; only names matter.
+    const IDENTITY: &[&str] = &[
+        "CLAUDECODE",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_CODE_SESSION_ATTENDED",
+        "CLAUDE_CODE_HOST_SESSION_ID",
+        "CLAUDE_CODE_HOST_SHORT_TEMP_DIRS",
+        "CLAUDE_CODE_CHILD_SESSION",
+        "CLAUDE_CODE_CHILD_NOTES_DIR",
+        "CLAUDE_CODE_MESSAGING_SOCKET",
+        "CLAUDE_CODE_MESSAGING_TOKEN",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+        "CLAUDE_AGENT_SDK_VERSION",
+        "CLAUDE_CODE_ACCOUNT_UUID",
+        "CLAUDE_CODE_ORGANIZATION_UUID",
+        "CLAUDE_CODE_USER_EMAIL",
+        "CLAUDE_PID",
+        "AI_AGENT",
+    ];
+
+    /// Settings, which a user may set for the agents Argus runs on purpose.
+    const CONFIGURATION: &[&str] = &[
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+        "CLAUDE_CODE_GIT_BASH_PATH",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_MODEL",
+        "PATH",
+        "USERPROFILE",
+    ];
+
+    #[test]
+    fn the_identity_of_a_launching_claude_code_session_never_reaches_an_agent() {
+        let prefixes = scrub_prefixes(&[]);
+        for name in IDENTITY {
+            assert!(
+                is_scrubbed(name, &prefixes),
+                "{name} would leak to every agent"
+            );
+        }
+    }
+
+    #[test]
+    fn settings_meant_for_the_agents_pass_through() {
+        let prefixes = scrub_prefixes(&[]);
+        for name in CONFIGURATION {
+            assert!(
+                !is_scrubbed(name, &prefixes),
+                "{name} is a setting, not an identity"
+            );
+        }
+    }
+
+    #[test]
+    fn argus_identity_is_scrubbed_even_if_a_manifest_forgets() {
+        assert!(is_scrubbed("ARGUS_PIPE", &scrub_prefixes(&[])));
+    }
+
+    #[test]
+    fn a_manifest_adds_to_the_list_without_repeating_it() {
+        let prefixes = scrub_prefixes(&["argus_".to_string(), "MY_TOOL_".to_string()]);
+        assert!(is_scrubbed("MY_TOOL_TOKEN", &prefixes));
+        assert_eq!(prefixes.len(), ALWAYS_SCRUBBED.len() + 1, "{prefixes:?}");
     }
 }

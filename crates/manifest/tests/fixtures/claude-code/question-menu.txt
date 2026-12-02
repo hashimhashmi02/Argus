@@ -1,0 +1,30 @@
+
+
+> Run the shell command: mkdir probe-dir. Do nothing else.
+
+  Ran 1 shell command
+
+> 1. Reply with just the word ok.
+
+● ok
+
+✻ Churned for 0s
+
+> Use your AskUserQuestion tool to ask me whether I prefer red or blue. Do nothing else.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [ ] Color
+
+Red or blue?
+
+> 1. Red
+     Prefer red.
+  2. Blue
+     Prefer blue.
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+
+* Swirling… (2s · ↓ 62 tokens)
+  ⎿  Tip: Try setting environment variable COLORTERM=truecolor for richer colors

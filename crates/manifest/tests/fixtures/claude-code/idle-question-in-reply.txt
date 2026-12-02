@@ -1,0 +1,30 @@
+
+
+✻ Worked for 4s
+
+> Run the shell command: mkdir probe-dir. Do nothing else.
+
+  Ran 1 shell command
+
+> 1. Reply with just the word ok.
+
+● ok
+
+✻ Churned for 0s
+
+> Use your AskUserQuestion tool to ask me whether I prefer red or blue. Do nothing else.
+
+● User declined to answer questions
+  ⎿  · Red or blue? (Red / Blue)
+
+> Reply with exactly this sentence and nothing else: Do you want to deploy now?
+
+● Do you want to deploy now?
+
+✻ Baked for 1s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> yes deploy now
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k
+  ← for agents

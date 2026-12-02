@@ -400,26 +400,6 @@ fn every_shipped_manifest_loads() {
 }
 
 #[test]
-fn the_claude_code_manifest_classifies_a_permission_prompt() {
-    let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
-
-    let screen = [
-        "  Edit file  src/main.rs",
-        "",
-        "  1  fn main() {",
-        "",
-        "Do you want to make this edit to main.rs?",
-        "  1. Yes",
-        "  2. No",
-        "",
-    ];
-
-    let matched = agent.classify(&screen);
-    assert_eq!(matched.status, Some(Status::NeedsYou));
-    assert_eq!(matched.rule.as_deref(), Some("permission-prompt"));
-}
-
-#[test]
 fn the_claude_code_manifest_classifies_a_busy_screen() {
     let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
 
@@ -430,16 +410,72 @@ fn the_claude_code_manifest_classifies_a_busy_screen() {
     assert_eq!(matched.rule.as_deref(), Some("busy-spinner"));
 }
 
+/// A real Claude Code screen from `tests/fixtures/claude-code`, one row per
+/// line. See the README there for how each was captured.
+fn claude_code_screen(name: &str) -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("claude-code")
+        .join(format!("{name}.txt"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("could not read {}: {e}", path.display()))
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
 #[test]
-fn a_blocker_outranks_the_spinner_on_the_claude_code_manifest() {
-    // Both are on screen at once during a permission prompt mid-turn.
+fn real_claude_code_screens_are_classified_as_they_should_be() {
     let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
 
-    let screen = [
-        "* Thinking... (esc to interrupt)",
-        "Do you want to make this edit to main.rs?",
-        "",
+    let expected = [
+        ("idle-welcome", Status::Idle, "input-box-idle"),
+        ("working-spinner", Status::Working, "busy-spinner"),
+        (
+            "permission-create-file",
+            Status::NeedsYou,
+            "permission-prompt",
+        ),
+        ("idle-after-approve", Status::Idle, "input-box-idle"),
+        ("idle-with-suggestion", Status::Idle, "input-box-idle"),
+        ("permission-bash", Status::NeedsYou, "permission-prompt"),
+        ("idle-after-deny", Status::Idle, "input-box-idle"),
+        ("question-menu", Status::NeedsYou, "numbered-choice"),
+        // Text that only looks like a prompt: a numbered list in what the user
+        // typed, and a question in what Claude answered. Neither is waiting on
+        // anyone, and both rang the bell before the rules required a dialog's
+        // footer.
+        (
+            "idle-numbered-prompt-echoed",
+            Status::Idle,
+            "input-box-idle",
+        ),
+        ("idle-question-in-reply", Status::Idle, "input-box-idle"),
     ];
+
+    for (name, status, rule) in expected {
+        let matched = agent.classify(&claude_code_screen(name));
+        assert_eq!(
+            (matched.status, matched.rule.as_deref()),
+            (Some(status), Some(rule)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_blocker_outranks_the_spinner_on_the_claude_code_manifest() {
+    // Claude Code keeps its spinner running underneath a permission prompt, so
+    // both rules match the same real screen and the prompt has to win.
+    let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
+    let screen = claude_code_screen("permission-create-file");
+    assert!(
+        screen
+            .iter()
+            .any(|line| line.starts_with("· Embellishing…")),
+        "the capture should still show the spinner"
+    );
 
     assert_eq!(agent.classify(&screen).status, Some(Status::NeedsYou));
 }

@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use anyhow::{Context, Result};
 use portable_pty::{Child, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
 
-use crate::{ExitStatus, PtyProcess, SpawnConfig};
+use crate::{ExitStatus, PtyProcess, SpawnConfig, is_scrubbed};
 
 /// The result of a successful spawn: a control handle and, separately, the
 /// output stream.
@@ -145,24 +145,19 @@ impl PtyProcess for ConPtyProcess {
 /// Remove every environment variable whose name starts with one of `prefixes`.
 ///
 /// `CommandBuilder` inherits the parent environment, so this is a subtraction
-/// from what the child would otherwise receive. Matching is case-insensitive
-/// because Windows environment variable names are: `Argus_Token` and
-/// `ARGUS_TOKEN` are the same variable to the OS, and a scrub rule that only
-/// catches one spelling is a scrub rule that does not work.
+/// from what the child would otherwise receive. See [`is_scrubbed`] for the
+/// matching rule.
 fn scrub_env(cmd: &mut CommandBuilder, prefixes: &[String]) {
     if prefixes.is_empty() {
         return;
     }
-    let upper: Vec<String> = prefixes.iter().map(|p| p.to_uppercase()).collect();
-
     for (key, _) in std::env::vars_os() {
         let Some(key_str) = key.to_str() else {
             // A non-UTF-8 variable name cannot match an ASCII prefix rule, so
             // leaving it alone is correct rather than merely convenient.
             continue;
         };
-        let key_upper = key_str.to_uppercase();
-        if upper.iter().any(|p| key_upper.starts_with(p.as_str())) {
+        if is_scrubbed(key_str, prefixes) {
             cmd.env_remove(&key);
         }
     }
