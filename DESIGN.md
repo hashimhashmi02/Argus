@@ -351,10 +351,23 @@ explicitly rather than inherited from library defaults:
   name, the engine refuses to start rather than becoming one more instance of an
   impostor's pipe.
 
-Not yet done: a client verifying the server process's identity via
-`GetNamedPipeServerProcessId`. Until then, a process that creates the pipe
-*before* the engine starts can impersonate it. Worth closing before Argus is
-trusted on a shared machine.
+- **A client talks only to a server running as the same user** (step 17). The
+  per-user name is a convention, not a lock: another account could create
+  `argus-<you>` before your engine starts. Every client would then hand that
+  account what you type into agents, your approvals and your spawns, while your
+  own engine just failed to start. So `Client::connect` asks the operating
+  system who is serving the endpoint before it sends a byte, and refuses a
+  stranger.
+  - On Windows that is the pipe's server process (`GetNamedPipeServerProcessId`)
+    and the user SID in its token.
+  - On Unix it is the peer's uid, recorded by the kernel at connect time
+    (`SO_PEERCRED` / `getpeereid`). That matters where there is no
+    `XDG_RUNTIME_DIR` and the socket sits in a shared `/tmp`.
+
+  The check is on the account, not the program name, which is exactly what an
+  impostor controls. A check that cannot run fails closed. An engine started
+  elevated may not let a non-elevated client read its token, and is then
+  refused with a message saying so.
 
 ### The wire protocol
 
@@ -919,6 +932,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 14d | `remote_watchers`, so the window says when someone else is watching | **done** |
 | 15 | `launch.on`: a manifest names a program per platform, so the shipped agents run where the engine does | **done** |
 | 16 | Claude Code's prompt rules checked against live screens, and a launching session's identity scrubbed from every agent | **done** |
+| 17 | A client refuses an engine running as another user, so a taken pipe name cannot impersonate it | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
