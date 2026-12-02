@@ -61,6 +61,37 @@ pub enum ClientError {
     /// The engine closed the connection without replying.
     #[error("the engine closed the connection")]
     Closed,
+
+    /// The endpoint is served by a process running as another user.
+    ///
+    /// Not an engine to talk to: whoever took the name first gets everything a
+    /// client sends. See `identity.rs`.
+    #[error(
+        "refusing to talk to {endpoint}: it is served by a process running as \
+         {owner}, not as you. Another user may have taken the name; stop that \
+         process, or start your engine on another pipe with --pipe"
+    )]
+    ForeignServer { endpoint: String, owner: String },
+
+    /// Who serves the endpoint could not be established, so it is not trusted.
+    #[error("refusing to talk to {endpoint}: could not check which user is serving it")]
+    UnverifiedServer {
+        endpoint: String,
+        #[source]
+        source: io::Error,
+    },
+}
+
+impl ClientError {
+    fn refused(endpoint: &str, refusal: crate::identity::Refusal) -> Self {
+        let endpoint = endpoint.to_string();
+        match refusal {
+            crate::identity::Refusal::Foreign(owner) => Self::ForeignServer { endpoint, owner },
+            crate::identity::Refusal::Unverified(source) => {
+                Self::UnverifiedServer { endpoint, source }
+            }
+        }
+    }
 }
 
 /// A connection to the engine.
@@ -100,6 +131,10 @@ impl Client {
             }
         };
 
+        // Before a single byte is sent: is this our engine at all?
+        crate::identity::verify_pipe_server(&pipe)
+            .map_err(|refusal| ClientError::refused(name, refusal))?;
+
         // A pipe handle is the whole connection; dropping it is enough.
         Ok(Self::from_stream(Box::new(pipe), None))
     }
@@ -113,7 +148,12 @@ impl Client {
     #[cfg(unix)]
     pub async fn connect(name: &str) -> Result<Self, ClientError> {
         match tokio::net::UnixStream::connect(name).await {
-            Ok(stream) => Ok(Self::from_stream(Box::new(stream), None)),
+            Ok(stream) => {
+                // Before a single byte is sent: is this our engine at all?
+                crate::identity::verify_socket_server(&stream)
+                    .map_err(|refusal| ClientError::refused(name, refusal))?;
+                Ok(Self::from_stream(Box::new(stream), None))
+            }
             Err(e)
                 if matches!(
                     e.kind(),
