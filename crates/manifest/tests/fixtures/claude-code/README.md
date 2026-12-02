@@ -17,6 +17,8 @@ How each was reached:
 | `permission-bash` | Asked to run `mkdir probe-dir`: the shell-command prompt |
 | `idle-after-deny` | `argus-cli deny` on that prompt: cancelled, nothing created |
 | `question-menu` | Asked to use its AskUserQuestion tool: a multiple-choice question |
+| `idle-numbered-prompt-echoed` | Sent a prompt that starts `1.`; answered, idle, the prompt still on screen |
+| `idle-question-in-reply` | Asked to reply with a question; answered, idle, the question on screen |
 
 Redacted, at the same width so the box borders still line up: the account's
 email, the user's name, and the working directory. The last two lines are a
