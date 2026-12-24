@@ -12,13 +12,14 @@ keys answer its prompts. See [manifests/](manifests/README.md).
 
 Windows-native, written in Rust, built on [ConPTY](https://devblogs.microsoft.com/commandline/windows-command-line-introducing-the-windows-pseudo-console-conpty/).
 
-> **Status: 0.2.** The engine runs as a daemon, and both the desktop app and
+> **Status: 0.3.** The engine runs as a daemon, and both the desktop app and
 > `argus-cli` drive it. Each agent can get a git worktree on a branch of its
 > own. The session list survives an engine restart, and a session lost in a
 > crash can be resumed back into the same conversation. The app tiles every
 > agent's screen, puts the one that needs you up front, and sends a Windows
 > notification when you're looking elsewhere. A zoomed pane is the agent's real
-> terminal, live and typeable.
+> terminal, live and typeable. Someone you invite can watch a session from their
+> own machine.
 > See [DESIGN.md](DESIGN.md) for the architecture and the build order.
 
 ## Why
@@ -65,7 +66,7 @@ A specific version, or to uninstall (your session history in
 `%LOCALAPPDATA%\Argus` stays unless you add `-Purge`):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.2.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.3.0
 ```
 
 ```powershell
@@ -91,7 +92,7 @@ To build the same zip a release ships, and install from it:
 ```
 
 ```powershell
-.\install.ps1 -FromZip dist\argus-0.2.0-x86_64-pc-windows-msvc.zip
+.\install.ps1 -FromZip dist\argus-0.3.0-x86_64-pc-windows-msvc.zip
 ```
 
 A release is that zip and its `SHA256SUMS`, published under a version tag that
@@ -101,7 +102,7 @@ a clean runner and publishes it, and refuses a tag that disagrees with
 `Cargo.toml`.
 
 ```powershell
-git tag v0.2.0; git push origin v0.2.0
+git tag v0.3.0; git push origin v0.3.0
 ```
 
 Then the npm package, whose version must match. It downloads that release
@@ -118,7 +119,7 @@ npm publish
 To try the npm package against a local build first, point it at the zip:
 
 ```powershell
-$env:ARGUS_ZIP = "$PWD\dist\argus-0.2.0-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
+$env:ARGUS_ZIP = "$PWD\dist\argus-0.3.0-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
 ```
 
 ### The desktop app
@@ -147,6 +148,7 @@ and the status line along the bottom flags each one: `!` needs you, `#` working,
 | `c` | Start a new session |
 | `x` | Kill the pane's session, after asking |
 | `r` | Resume the pane's finished or lost session |
+| `s` | Mint an invite to [watch the pane from another machine](#watching-from-another-machine) |
 | `Q` | Stop the engine and every session, after asking |
 
 `c` asks for an agent, an optional working folder (`-c`), and an optional
@@ -222,7 +224,7 @@ ids accepted by any unique prefix:
 | `screen <id>` | Show the session's screen exactly as you would see it |
 | `send <id> <text...>` | Type into it and press Enter (`--no-enter`, or `--key escape` to send a key) |
 | `resize <id> <cols> <rows>` | Change its terminal size |
-| `watch <id>` | Mirror its terminal here, live and in colour, read-only, until it ends or Ctrl+C |
+| `watch <id>` | Mirror its terminal here, live and in colour, read-only, until it ends or Ctrl+C. Also takes an [invite](#watching-from-another-machine) |
 | `kill <id>` | Stop it |
 | `resume <id>` | Start a finished or lost session again, same id, same folder, same conversation |
 | `shutdown` | Stop every session, then the engine. They are recorded as finished, not lost |
@@ -251,9 +253,47 @@ the agent wrote. Merge the branch as usual, then remove the worktree with
 `git worktree remove`. `list` gains a `BRANCH` column as soon as any session has
 one.
 
+### Watching from another machine
+
+Someone else can watch one of your sessions live from their own computer. They
+see its terminal and nothing else. They can't type, can't see your other sessions,
+and get none of your files beyond what that terminal shows.
+
+Off by default. Stop the engine if it's running, then start it yourself with an
+address to listen on, because an engine started from the window has this off:
+
+```powershell
+argus-engine --quic 0.0.0.0:4433
+```
+
+Mint a token with `s` in the window, or:
+
+```powershell
+argus-cli invite 3f
+```
+
+They need Argus installed, but no engine running:
+
+```powershell
+argus-cli watch <token>
+```
+
+A token works once, for ten minutes, and whoever holds it can use it, so send it
+the way you'd send a password. The pane says `watched` while someone is looking.
+
+Both machines need to be able to reach each other, on the same network or over a
+VPN: Argus doesn't get through a home router by itself. With `0.0.0.0` the engine
+picks which of this machine's addresses to put in the token, and `invite` prints
+it. If that's the wrong one, start the engine with the right one instead, such as
+`--quic 192.168.1.20:4433`. Windows Firewall may ask the first time.
+
+Watching prints the other machine's terminal output into yours, as SSH would, so
+accept invites only from people you trust. See
+[DESIGN.md](DESIGN.md#attaching-from-another-machine).
+
 Add `--json` to any command for the engine's raw reply. Exit codes are 0 for
 success, 1 if the engine refused, 2 for bad usage, and 3 if no engine is
-running.
+running or an invited watch could not reach one.
 
 The engine remembers its sessions in `%LOCALAPPDATA%\Argus\state.json`, so the
 list is still there after a restart. The sessions themselves stop with the

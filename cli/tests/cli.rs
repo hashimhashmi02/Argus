@@ -9,7 +9,7 @@ use std::process::Output;
 use std::sync::Arc;
 use std::time::Duration;
 
-use argus_control_server::{Server, unique_pipe_name};
+use argus_control_server::{QuicListener, Server, unique_pipe_name};
 use argus_engine::Engine;
 use argus_manifest::Agent;
 use argus_protocol::Reply;
@@ -69,22 +69,45 @@ fn shell_agent() -> Agent {
 
 struct Running {
     pipe: String,
+    engine: Arc<Engine>,
     _stop: oneshot::Sender<()>,
 }
 
 fn start(label: &str) -> Running {
+    serve(label, Engine::new([shell_agent()]).unwrap())
+}
+
+/// An engine that also accepts invited watchers, on loopback.
+fn start_with_quic(label: &str) -> Running {
+    let listener = Arc::new(QuicListener::bind("127.0.0.1:0".parse().unwrap()).unwrap());
+    let engine = Engine::new([shell_agent()])
+        .unwrap()
+        .with_quic(Arc::clone(&listener));
+    let running = serve(label, engine);
+    let engine = Arc::clone(&running.engine);
+    let stopped = engine.stopped();
+    tokio::spawn(listener.serve_forever(engine, stopped));
+    running
+}
+
+fn serve(label: &str, engine: Engine) -> Running {
     let pipe = unique_pipe_name(label);
-    let engine = Arc::new(Engine::new([shell_agent()]).unwrap());
+    let engine = Arc::new(engine);
     let server = Server::bind(&pipe).unwrap();
     let (stop, stopped) = oneshot::channel::<()>();
+    let serving = Arc::clone(&engine);
     tokio::spawn(async move {
         let _ = server
-            .run(engine, async {
+            .run(serving, async {
                 let _ = stopped.await;
             })
             .await;
     });
-    Running { pipe, _stop: stop }
+    Running {
+        pipe,
+        engine,
+        _stop: stop,
+    }
 }
 
 /// Run `argus-cli --pipe <pipe> <args...>`.
@@ -187,6 +210,74 @@ async fn watch_prints_json_events_until_the_session_ends() {
         .collect();
     assert_eq!(events.first().unwrap()["event"], "repaint", "{text}");
     assert_eq!(events.last().unwrap()["event"], "ended", "{text}");
+}
+
+/// Everything two people do: one mints an invite, the other pastes it.
+///
+/// The watcher is given a pipe nothing listens on, because on their machine
+/// there may be no engine at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invite_is_all_another_machine_needs_to_watch() {
+    let engine = start_with_quic("cli-invite");
+    let elsewhere = unique_pipe_name("cli-invite-elsewhere");
+    let id = spawn(&engine.pipe).await;
+    poll(&engine.pipe, &["screen", &id], "the prompt", |text| {
+        shows_a_prompt(text)
+    })
+    .await;
+
+    let invite = cli(&engine.pipe, &["invite", &id]).await;
+    assert!(invite.status.success(), "{}", stderr(&invite));
+    let token = stdout(&invite).trim().to_string();
+    assert!(
+        stderr(&invite).contains("It connects them to 127.0.0.1:"),
+        "whoever hands it over should see where it points: {}",
+        stderr(&invite)
+    );
+
+    let watch = tokio::process::Command::new(env!("CARGO_BIN_EXE_argus-cli"))
+        .args(["--pipe", &elsewhere, "--json", "watch", &token])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("argus-cli should run");
+    // The engine counts remote watchers, so there is no need to guess when
+    // this one has arrived.
+    poll(&engine.pipe, &["--json", "list"], "the watcher", |text| {
+        text.contains("\"remote_watchers\": 1")
+    })
+    .await;
+
+    let again = cli(&elsewhere, &["watch", &token]).await;
+    assert_eq!(again.status.code(), Some(1), "an invite works once");
+    assert!(stderr(&again).contains("Forbidden"), "{}", stderr(&again));
+
+    let kill = cli(&engine.pipe, &["kill", &id]).await;
+    assert!(kill.status.success(), "{}", stderr(&kill));
+    let output = tokio::time::timeout(LIMIT, watch.wait_with_output())
+        .await
+        .expect("the watch should end with the session")
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.starts_with(r#"{"event":"repaint""#), "{text}");
+    assert!(text.trim_end().ends_with(r#"{"event":"ended"}"#), "{text}");
+}
+
+/// Half a token, the usual result of a bad copy, is not a session id.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_invite_says_so() {
+    let output = cli(
+        &unique_pipe_name("cli-damaged"),
+        &["watch", "argus1:1.3fa1c2d4"],
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("damaged or incomplete"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
