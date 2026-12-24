@@ -177,6 +177,7 @@ dependencies = [
  "argus-control-server",
  "argus-manifest",
  "argus-protocol",
+ "argus-pty",
  "argus-reducer",
  "argus-registry",
  "argus-session",
@@ -184,6 +185,7 @@ dependencies = [
  "libc",
  "serde_json",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

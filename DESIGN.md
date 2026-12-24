@@ -744,6 +744,25 @@ the reply, so the reply reaches the client before the process starts to exit.
 The CLI sends it as `argus-cli shutdown`; the window asks first, on `Q` or a
 click on "engine up".
 
+**The operating system can ask too**, and it does not go through a client.
+Ctrl+C, Ctrl+Break, closing the terminal, SIGTERM and SIGHUP all stop the engine
+with a final save. Until step 18 only Ctrl+C did. The others ended the process
+where it stood, and because the persister wakes every second, an agent that had
+finished within that second came back as `lost`. Sessions still running come back
+as `lost` either way: the engine stopped under them.
+
+Two signals are left alone on purpose:
+
+- **Windows sign-out.** `CTRL_LOGOFF_EVENT` goes only to services, for *any*
+  user signing out. An engine that obeyed it would drop its agents because
+  somebody else went home.
+- **SIGHUP, when it was already ignored at startup.** That is all `nohup` does,
+  and listening regardless would undo it.
+
+An engine started from the window hears none of this on Windows. It has no
+console, so signing out ends it without notice, and the save every second is what
+bounds the loss.
+
 ### Attaching from another machine
 
 **Built, in its first slice.** `Capability` decides what a connection may ask
@@ -933,6 +952,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 15 | `launch.on`: a manifest names a program per platform, so the shipped agents run where the engine does | **done** |
 | 16 | Claude Code's prompt rules checked against live screens, and a launching session's identity scrubbed from every agent | **done** |
 | 17 | A client refuses an engine running as another user, so a taken pipe name cannot impersonate it | **done** |
+| 18 | Every way the operating system asks the engine to stop ends in a final save, not only Ctrl+C | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
