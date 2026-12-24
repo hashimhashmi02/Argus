@@ -27,15 +27,18 @@
 //!   created a pipe with this name, the engine refuses to start rather than
 //!   sharing the name with it. See [`Server::bind`].
 //!
-//! Not yet done, and worth doing before this is trusted widely: a client can
-//! verify that the process on the other end is really the engine, by checking
-//! its owner via `GetNamedPipeServerProcessId`. Until then, a process that
-//! creates the pipe *before* the engine starts can impersonate it.
+//! - **A client talks only to a server running as the same user.** The name is
+//!   per-user, but a name can be taken: another account that creates the pipe
+//!   before the engine starts would receive everything a client sends. So
+//!   [`Client::connect`] asks the OS who serves the endpoint -- the pipe server
+//!   process's user on Windows, the socket peer's uid on Unix -- and refuses a
+//!   stranger before sending a byte. See `identity.rs`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod capability;
 mod client;
+mod identity;
 mod invite;
 mod quic;
 mod server;
