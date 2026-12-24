@@ -284,3 +284,25 @@ async fn an_invite_from_a_listener_on_every_address_can_be_dialled() {
     let client = tokio::time::timeout(LIMIT, quic_connect(&invite)).await;
     assert_eq!(describe(client), "connected", "dialling {}", invite.addr);
 }
+
+/// Closing a QUIC connection throws away whatever the other side has not read
+/// yet, so an engine that hung up the moment a session ended would take the
+/// session's last screen with it. A watcher slow to read is what a real network
+/// looks like from here.
+#[tokio::test]
+async fn a_slow_watcher_still_gets_the_end_of_the_session() {
+    let server = start().await;
+    let invite = server.listener.invite("3fa1c2d4").unwrap();
+    let client = quic_connect(&invite).await.unwrap();
+    let mut watcher = client.watch("3fa1c2d4").await.unwrap();
+
+    // Long after the server has sent all three frames and finished.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let mut events = Vec::new();
+    while let Some(event) = watcher.next().await.expect("a clean end, not an error") {
+        events.push(event);
+    }
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events.last(), Some(&WatchEvent::Ended));
+}

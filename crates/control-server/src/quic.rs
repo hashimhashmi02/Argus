@@ -52,6 +52,13 @@ const REFUSED: u8 = 0;
 /// more than a loopback or WAN handshake needs.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long a finished watch waits for the watcher to have read it all.
+///
+/// Closing a QUIC connection discards what the peer has not read yet, so the
+/// side that spoke last must not be the side that hangs up. The watcher hangs up
+/// when it reaches the end, normally at once. This bounds one that never does.
+const LAST_WORDS: Duration = Duration::from_secs(5);
+
 /// How many peers may be mid-handshake at once.
 ///
 /// A second line behind the timeout: the timeout bounds how long each
@@ -294,6 +301,10 @@ impl QuicListener {
         // From here it is the same request loop the local pipe uses, with the
         // capability doing the containing.
         serve_connection(tokio::io::join(recv, send), handler, capability).await;
+
+        // Dropping `connection` closes it, and would take the end of the
+        // session with it. See `LAST_WORDS`.
+        let _ = tokio::time::timeout(LAST_WORDS, connection.closed()).await;
         Ok(())
     }
 }
