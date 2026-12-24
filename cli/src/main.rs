@@ -6,7 +6,8 @@
 //! -- the first gap it found is why `SessionInfo` now carries `status_for_ms`.
 //!
 //! Every command is one request over the named pipe and one reply, except
-//! `watch`, which follows a session until it ends.
+//! `watch`, which follows a session until it ends. Given an invite, `watch` is
+//! also the only command that talks to an engine on another machine.
 //!
 //! # Exit codes
 //!
@@ -18,13 +19,15 @@
 //! | 0 | success |
 //! | 1 | the engine refused the request, or the call failed |
 //! | 2 | bad command line (from `clap`) |
-//! | 3 | the engine is not running |
+//! | 3 | the engine is not running, or an invited watch could not reach it |
 
 use std::io::Write as _;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use argus_control_server::{Client, ClientError, Watcher, default_pipe_name, pipe_path};
+use argus_control_server::{
+    Client, ClientError, Invite, InviteError, Watcher, default_pipe_name, pipe_path, quic_connect,
+};
 use argus_protocol::{Reply, Request, WatchEvent};
 use clap::{Parser, Subcommand};
 
@@ -132,9 +135,13 @@ enum Command {
     /// Draws the session's screen, colours and all, then follows it live. Stop
     /// with Ctrl+C. Best in a terminal at least as large as the session's. With
     /// `--json`, prints each event the engine sends as one line of JSON.
+    ///
+    /// Given the token `argus-cli invite` printed on another machine, watches
+    /// that session there. No engine is needed here for that.
     Watch {
-        /// Session id, or any prefix naming exactly one session.
-        id: String,
+        /// Session id, or any prefix naming exactly one session, or an invite.
+        #[arg(value_name = "ID|INVITE", value_parser = parse_target)]
+        target: Target,
     },
 
     /// Stop a session. Killing one that has already finished succeeds.
@@ -175,6 +182,26 @@ enum Command {
     },
 }
 
+/// What `watch` can be pointed at.
+#[derive(Clone)]
+enum Target {
+    /// A session of the engine on this machine.
+    Local(String),
+    /// One session of somebody else's, on theirs.
+    Invited(Invite),
+}
+
+/// Tokens announce themselves and session ids cannot look like one, so nobody
+/// has to say which they are pasting. A damaged token is still an error, rather
+/// than an id no session has.
+fn parse_target(s: &str) -> Result<Target, InviteError> {
+    match Invite::decode(s) {
+        Ok(invite) => Ok(Target::Invited(invite)),
+        Err(InviteError::NotAnInvite) => Ok(Target::Local(s.to_string())),
+        Err(error) => Err(error),
+    }
+}
+
 /// `120x30` -> `(120, 30)`.
 fn parse_size(s: &str) -> Result<(u16, u16), String> {
     let (cols, rows) = s
@@ -199,7 +226,7 @@ fn absolute(dir: &str) -> Result<String> {
         .to_string())
 }
 
-/// What a command does over the pipe.
+/// What a command does.
 enum Action {
     /// One request, one reply.
     Call(Request),
@@ -208,6 +235,8 @@ enum Action {
     Line { id: String, text: String },
     /// Follow a session's terminal until it ends.
     Watch { id: String },
+    /// The same, for a session on the machine an invite names.
+    WatchInvited(Invite),
 }
 
 /// What came back.
@@ -280,7 +309,12 @@ impl Command {
                 cols: size.map(|(c, _)| c),
                 rows: size.map(|(_, r)| r),
             },
-            Command::Watch { id } => return Ok(Action::Watch { id }),
+            Command::Watch { target } => {
+                return Ok(match target {
+                    Target::Local(id) => Action::Watch { id },
+                    Target::Invited(invite) => Action::WatchInvited(invite),
+                });
+            }
         }))
     }
 }
@@ -344,7 +378,16 @@ fn print_reply(reply: Reply) {
             println!("{invite}");
             eprintln!();
             eprintln!("Hand this to one person. It lets them watch that session");
-            eprintln!("and nothing else, once, within ten minutes.");
+            eprintln!("and nothing else, once, within ten minutes. They run:");
+            eprintln!();
+            eprintln!("    argus-cli watch <token>");
+            // Said out loud because the engine may have had to guess, and a
+            // wrong guess otherwise shows up only on the other machine.
+            if let Ok(invite) = Invite::decode(&invite) {
+                eprintln!();
+                eprintln!("It connects them to {}. If they cannot reach", invite.addr);
+                eprintln!("that, start the engine with --quic and an address they can.");
+            }
         }
         // Only ever the answer to `watch`, which streams instead of printing
         // a reply.
@@ -359,17 +402,29 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         .map_or_else(default_pipe_name, pipe_path);
     let shutdown = matches!(cli.command, Command::Shutdown);
     let action = cli.command.into_action()?;
+    let invited = matches!(action, Action::WatchInvited(_));
 
     let result = async {
-        let mut client = Client::connect(&pipe).await?;
         match action {
-            Action::Call(request) => client.call(request).await.map(Outcome::Reply),
-            Action::Line { id, text } => client
+            Action::Call(request) => Client::connect(&pipe)
+                .await?
+                .call(request)
+                .await
+                .map(Outcome::Reply),
+            Action::Line { id, text } => Client::connect(&pipe)
+                .await?
                 .send_line(&id, &text)
                 .await
                 .map(|()| Outcome::Reply(Reply::Done)),
             Action::Watch { id } => {
-                let watcher = client.watch(&id).await?;
+                let watcher = Client::connect(&pipe).await?.watch(&id).await?;
+                mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
+            }
+            Action::WatchInvited(invite) => {
+                // An address nothing answers at takes half a minute to give up
+                // on, which is a long time to look at nothing.
+                eprintln!("connecting to {}", invite.addr);
+                let watcher = quic_connect(&invite).await?.watch(&invite.session).await?;
                 mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
             }
         }
@@ -388,6 +443,11 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 }
             }
             Ok(ExitCode::SUCCESS)
+        }
+        Err(ClientError::NotRunning(reason)) if invited => {
+            eprintln!("error: no Argus engine could be reached at {reason}");
+            eprintln!("hint: ask for an invite to an address this machine can reach");
+            Ok(ExitCode::from(3))
         }
         Err(ClientError::NotRunning(pipe)) => {
             eprintln!("error: the Argus engine is not running (nothing listening on {pipe})");
