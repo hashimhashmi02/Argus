@@ -17,6 +17,7 @@
 //! sessions themselves do not: when the engine stops, its pseudo-consoles close
 //! and every child process goes with them. Those come back listed as `lost`.
 
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,6 +25,10 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use argus_control_server::{QuicListener, Server, default_pipe_name, pipe_path};
 use argus_engine::{Engine, default_state_path};
+
+use crate::stop_signals::StopSignals;
+
+mod stop_signals;
 
 struct Args {
     manifests: PathBuf,
@@ -151,34 +156,40 @@ async fn main() -> Result<()> {
         None => None,
     };
 
+    // Listening for signals starts before the engine says it is up. Whoever
+    // reads that line may act on it at once, and a signal that arrives first
+    // would end the process instead of stopping it.
+    let signals = StopSignals::listen();
+
     eprintln!("[argus-engine] listening on {}", server.name());
     eprintln!("[argus-engine] Ctrl+C to stop");
 
-    // One shutdown signal, observed by both the server and the persister:
-    // Ctrl+C, or a client sending `shutdown`.
+    // One shutdown signal, observed by both the server and the persister: the
+    // operating system asking, or a client sending `shutdown`.
     let engine = match &quic {
         Some(listener) => engine.with_quic(Arc::clone(listener)),
         None => engine,
     };
     let engine = Arc::new(engine);
-    let on_ctrl_c = Arc::clone(&engine);
-    tokio::spawn(async move {
-        // Only an actual Ctrl+C stops the engine. If the handler cannot be
-        // registered at all, `ctrl_c()` returns an error at once -- and treating
-        // that as a signal would shut the engine down the moment it started.
-        // The UI launches the engine detached, with no console, which is exactly
-        // the kind of process where that could happen. No handler means no
-        // Ctrl+C, not "stop now".
-        match tokio::signal::ctrl_c().await {
-            Ok(()) => on_ctrl_c.request_stop(),
-            Err(error) => {
-                eprintln!(
-                    "[argus-engine] Ctrl+C handling unavailable ({error}); running until killed"
-                );
-                std::future::pending::<()>().await;
-            }
+    match signals {
+        Ok(mut signals) => {
+            let on_signal = Arc::clone(&engine);
+            tokio::spawn(async move {
+                let reason = signals.recv().await;
+                // Stop first, talk second: when the reason is that the terminal
+                // is gone, there may be nowhere left to print to.
+                on_signal.request_stop();
+                log(&format!("stopping: {reason}"));
+            });
         }
-    });
+        // Not a reason to stop, or to refuse to start. The UI launches the
+        // engine detached, with no console, which is exactly the kind of
+        // process where this could happen. No handler means no Ctrl+C, not
+        // "stop now".
+        Err(error) => log(&format!(
+            "stop signals unavailable ({error}); running until killed"
+        )),
+    }
     let persister = tokio::spawn(Arc::clone(&engine).run_persister(engine.stopped()));
     if let Some(listener) = quic {
         tokio::spawn(Arc::clone(&listener).serve_forever(Arc::clone(&engine), engine.stopped()));
@@ -187,8 +198,16 @@ async fn main() -> Result<()> {
     server.run(Arc::clone(&engine), engine.stopped()).await?;
 
     // The persister does a final save on the way out. Waiting for it means a
-    // Ctrl+C never loses the last second of changes.
+    // requested stop never loses the last second of changes.
     let _ = persister.await;
-    eprintln!("[argus-engine] stopped");
+    log("stopped");
     Ok(())
+}
+
+/// Print a line, or do not.
+///
+/// `eprintln!` panics when it cannot write, and stopping because the terminal
+/// was closed is precisely when it cannot.
+fn log(line: &str) {
+    let _ = writeln!(std::io::stderr(), "[argus-engine] {line}");
 }
