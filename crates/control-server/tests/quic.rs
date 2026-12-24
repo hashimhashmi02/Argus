@@ -60,7 +60,11 @@ struct Running {
 }
 
 async fn start() -> Running {
-    let listener = Arc::new(QuicListener::bind("127.0.0.1:0".parse().unwrap()).unwrap());
+    start_on("127.0.0.1:0").await
+}
+
+async fn start_on(addr: &str) -> Running {
+    let listener = Arc::new(QuicListener::bind(addr.parse().unwrap()).unwrap());
     let handler = Arc::new(Streaming::default());
     let (stop, stopped) = oneshot::channel::<()>();
 
@@ -264,4 +268,19 @@ async fn dropping_a_watcher_closes_its_connection() {
     // Still able to take another watcher after five have come and gone.
     let invite = server.listener.invite("3fa1c2d4").unwrap();
     assert!(quic_connect(&invite).await.is_ok());
+}
+
+/// Listening on every address, which is what someone inviting another machine
+/// will do, and then dialling exactly what the invite says.
+///
+/// Not on Windows, where a test program listening beyond loopback makes the
+/// firewall ask whoever is at the machine for permission.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_invite_from_a_listener_on_every_address_can_be_dialled() {
+    let server = start_on("0.0.0.0:0").await;
+    let invite = server.listener.invite("3fa1c2d4").unwrap();
+
+    let client = tokio::time::timeout(LIMIT, quic_connect(&invite)).await;
+    assert_eq!(describe(client), "connected", "dialling {}", invite.addr);
 }

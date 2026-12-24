@@ -19,7 +19,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -80,6 +80,17 @@ pub enum QuicError {
 
     #[error("could not read the listening address")]
     LocalAddr(#[source] std::io::Error),
+
+    /// Listening everywhere, with no way to tell which address to hand out.
+    #[error(
+        "could not tell which of this machine's addresses a watcher should dial; \
+         start the engine with --quic and the one to use, e.g. 192.168.1.20:{port}"
+    )]
+    NoDialableAddr {
+        port: u16,
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// One outstanding invite.
@@ -163,7 +174,7 @@ impl QuicListener {
         );
 
         Ok(Invite {
-            addr: self.local_addr()?,
+            addr: dialable(self.local_addr()?)?,
             session: session.to_string(),
             fingerprint: self.fingerprint.clone(),
             secret,
@@ -285,6 +296,38 @@ impl QuicListener {
         serve_connection(tokio::io::join(recv, send), handler, capability).await;
         Ok(())
     }
+}
+
+/// The address a watcher should dial to reach a listener bound to `bound`.
+///
+/// Usually the same one. But `0.0.0.0` means "every address this machine has",
+/// which is a fine thing to listen on and not somewhere anyone can connect to,
+/// so an invite has to name one of them. The one this machine uses to reach
+/// other networks is the best guess available. It is still a guess: on a
+/// machine with a VPN it may be the VPN's, which is why whoever mints an invite
+/// is told the address it carries, and can bind a specific one instead.
+fn dialable(bound: SocketAddr) -> Result<SocketAddr, QuicError> {
+    if !bound.ip().is_unspecified() {
+        return Ok(bound);
+    }
+    // Addresses reserved for documentation, so nothing real is ever named.
+    // Nothing is sent, either: connecting a UDP socket only asks the operating
+    // system which route, and so which local address, it would use.
+    let (any, elsewhere) = if bound.is_ipv6() {
+        ("[::]:0", "[2001:db8::1]:9")
+    } else {
+        ("0.0.0.0:0", "192.0.2.1:9")
+    };
+    let chosen = UdpSocket::bind(any)
+        .and_then(|socket| {
+            socket.connect(elsewhere)?;
+            socket.local_addr()
+        })
+        .map_err(|source| QuicError::NoDialableAddr {
+            port: bound.port(),
+            source,
+        })?;
+    Ok(SocketAddr::new(chosen.ip(), bound.port()))
 }
 
 /// Random bytes from the operating system.
@@ -565,5 +608,27 @@ mod tests {
         assert_eq!(invite.fingerprint, listener.fingerprint());
         assert_eq!(invite.addr, listener.local_addr().unwrap());
         assert_ne!(invite.addr.port(), 0, "port 0 should be resolved");
+    }
+
+    #[test]
+    fn a_specific_address_is_handed_out_as_it_is() {
+        for bound in ["127.0.0.1:4433", "192.168.1.20:4433", "[::1]:4433"] {
+            let bound: SocketAddr = bound.parse().unwrap();
+            assert_eq!(dialable(bound).unwrap(), bound);
+        }
+    }
+
+    /// `0.0.0.0` is what `--quic` suggests, and nobody can dial it.
+    #[test]
+    fn listening_everywhere_hands_out_somewhere() {
+        match dialable("0.0.0.0:4433".parse().unwrap()) {
+            Ok(addr) => {
+                assert!(!addr.ip().is_unspecified(), "{addr} cannot be dialled");
+                assert_eq!(addr.port(), 4433);
+            }
+            // A machine with no network has no answer, and has to say so
+            // rather than hand out the address that does not work.
+            Err(error) => assert!(error.to_string().contains("--quic"), "{error}"),
+        }
     }
 }
