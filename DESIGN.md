@@ -46,7 +46,7 @@ Argus is two processes, not one:
 
 - **`argus-engine`** — a daemon that owns every live session. It runs detached
   from any UI.
-- **clients** — `argus-cli` today, a Tauri app later. They connect, ask
+- **clients** — `argus-cli` and the Tauri window in `app/`. They connect, ask
   questions, and send input.
 
 This split is the single most important structural decision in the project, and
@@ -78,7 +78,7 @@ downward — nothing low-level knows about anything above it.
 | `crates/engine` | The daemon binary that wires the above together. |
 | `cli/` | A small client for driving the engine by hand. |
 | `manifests/` | The actual agent JSON files. |
-| `app/` | Tauri UI. Does not exist yet, on purpose. |
+| `app/` | The Tauri window. A client like the CLI: it owns no sessions. |
 
 ## The decisions that matter
 
