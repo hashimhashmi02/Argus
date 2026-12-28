@@ -681,6 +681,13 @@ Verified in the real app: start the engine from the UI, run three shells (one
 mid-command), close the window — the engine and all three keep running — and
 reopen the UI straight onto them.
 
+**A failed start has to be told.** A detached engine writes to a log file, so one
+that stopped at once -- a port in use, a broken manifest -- looked exactly like a
+button that did nothing. The window now keeps the child handle until the engine
+answers a request, and if the process ends first, shows the error it printed. A
+connection is not enough: the pipe exists before the state file is read and the
+port is opened, and either can still fail.
+
 ### Installing
 
 A release is **one zip**, built by `scripts/package.ps1` and published by the
@@ -809,6 +816,11 @@ existing -- `argus-cli invite <session>` prints one token to hand over, and
 `argus-cli watch <token>` uses it. Minting is itself refused to a remote
 watcher: being able to issue an invite is the right to hand out access, and a
 watcher who could do that would make the boundary decorative.
+
+The window can open it too, since step 21. `S` starts the engine with
+`--quic 0.0.0.0:4433`, and asks first, because that is still somebody deciding to
+open a port. Before that, `s` on a pane minted invites that an engine started from
+the window always refused, naming a flag on a command nobody had typed.
 
 Everything before the secret arrives is unauthenticated, so it is on a clock
 and under a cap: a ten second handshake deadline, and a limit on how many peers
@@ -999,6 +1011,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 18 | Every way the operating system asks the engine to stop ends in a final save, not only Ctrl+C | **done** |
 | 19 | `argus-cli watch` takes an invite, so a person can use one | **done** |
 | 20 | `forget`: a finished session leaves the list when somebody says so | **done** |
+| 21 | The window starts the engine with remote watching on, and says why when a start fails | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
