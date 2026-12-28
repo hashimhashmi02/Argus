@@ -44,7 +44,7 @@ mod quic;
 mod server;
 
 pub use capability::{Capability, Viewer};
-pub use client::{Client, ClientError, ENTER_GAP, Watcher};
+pub use client::{Client, ClientError, ENTER_GAP, Forgotten, Watcher};
 pub use invite::{INVITE_LIFETIME, Invite, InviteError};
 pub use quic::{QuicError, QuicListener, connect as quic_connect};
 pub use server::{Handler, Server};

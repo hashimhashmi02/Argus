@@ -8,7 +8,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use argus_control_server::{Client, ClientError, Handler, Server, Viewer, unique_pipe_name};
+use argus_control_server::{
+    Client, ClientError, Forgotten, Handler, Server, Viewer, unique_pipe_name,
+};
 use argus_protocol::{
     ErrorCode, PROTOCOL_VERSION, Reply, Request, Response, RpcError, SessionInfo, Status,
     WatchEvent,
@@ -501,4 +503,93 @@ async fn a_watcher_hanging_up_on_a_quiet_session_is_noticed() {
     tokio::time::timeout(Duration::from_secs(5), noticed)
         .await
         .expect("the server should drop the stream when its client leaves");
+}
+
+/// Lists two finished sessions, a lost one and a live one, and refuses to
+/// forget any whose id is in `refuses`.
+struct Tidy {
+    refuses: &'static [&'static str],
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl Handler for Tidy {
+    async fn handle(&self, request: Request) -> Response {
+        match request {
+            Request::List => {
+                let done = |id: &str| SessionInfo {
+                    status: Status::Done,
+                    ..fake(id)
+                };
+                Response::Ok(Reply::Sessions {
+                    sessions: vec![
+                        done("finished-1"),
+                        SessionInfo {
+                            lost: true,
+                            ..done("lost")
+                        },
+                        fake("live"),
+                        done("finished-2"),
+                    ],
+                })
+            }
+            Request::Forget { id } => {
+                self.asked.lock().unwrap().push(id.clone());
+                if self.refuses.contains(&id.as_str()) {
+                    return Response::Err(RpcError::new(ErrorCode::BadRequest, "no"));
+                }
+                Response::Ok(Reply::Done)
+            }
+            other => panic!("unexpected request {other:?}"),
+        }
+    }
+}
+
+/// Run `forget_finished` against a [`Tidy`], and say which ids it asked about.
+async fn tidy(
+    label: &str,
+    refuses: &'static [&'static str],
+) -> (Result<Forgotten, ClientError>, Vec<String>) {
+    let name = unique_pipe_name(label);
+    let server = Server::bind(&name).unwrap();
+    let handler = Arc::new(Tidy {
+        refuses,
+        asked: Default::default(),
+    });
+    let serving = tokio::spawn(server.run(Arc::clone(&handler), std::future::pending()));
+
+    let mut client = Client::connect(&name).await.unwrap();
+    let result = client.forget_finished().await;
+    serving.abort();
+    let asked = handler.asked.lock().unwrap().clone();
+    (result, asked)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn forgetting_the_finished_leaves_live_and_lost_sessions_alone() {
+    let (result, asked) = tidy("tidy", &[]).await;
+    assert_eq!(
+        result.unwrap(),
+        Forgotten {
+            forgotten: 2,
+            lost: 1
+        }
+    );
+    assert_eq!(asked, ["finished-1", "finished-2"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_resumed_meanwhile_does_not_stop_the_rest() {
+    let (result, asked) = tidy("tidy-race", &["finished-1"]).await;
+    assert_eq!(result.unwrap().forgotten, 1);
+    assert_eq!(asked, ["finished-1", "finished-2"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_that_forgets_nothing_is_not_reported_as_nothing_to_forget() {
+    // What an engine from before `forget` looks like: every one refused.
+    let (result, _) = tidy("tidy-old", &["finished-1", "finished-2"]).await;
+    assert!(
+        matches!(&result, Err(ClientError::Rpc(e)) if e.code == ErrorCode::BadRequest),
+        "{result:?}"
+    );
 }
