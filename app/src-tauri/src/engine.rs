@@ -120,7 +120,9 @@ impl EngineLauncher {
     ///
     /// The engine's own log goes to `engine.log` beside its state file, since a
     /// detached process has nowhere else to write.
-    pub fn start(&self, pipe: &str) -> anyhow::Result<Starting> {
+    ///
+    /// With `quic`, the engine also accepts invited watchers at that address.
+    pub fn start(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<Starting> {
         use anyhow::Context;
 
         if !self.exe.is_file() {
@@ -146,6 +148,9 @@ impl EngineLauncher {
         command.arg("--pipe").arg(pipe);
         if let Some(manifests) = &self.manifests {
             command.arg("--manifests").arg(manifests);
+        }
+        if let Some(addr) = quic {
+            command.arg("--quic").arg(addr);
         }
         // Lets a test or a second UI run against a scratch state file instead
         // of the real one. Like every ARGUS_ variable, never passed on to agents.

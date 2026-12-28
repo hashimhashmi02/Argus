@@ -162,7 +162,7 @@ export default function App() {
     setStarting(true);
     say("starting the engine");
     try {
-      await api.startEngine();
+      await api.startEngine(false);
       sessions.refresh();
       agents.refresh();
     } catch (err) {

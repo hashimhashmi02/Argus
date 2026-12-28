@@ -362,15 +362,24 @@ pub async fn invite_session(pipe: State<'_, Pipe>, id: String) -> Result<String>
 /// takes a fraction of a second; a cold disk and a virus scanner take the rest.
 const START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Where an engine started for remote watching listens: every address this
+/// machine has, on the port the documentation uses. Which of them goes in an
+/// invite is the engine's choice, and `argus-engine --quic` is there for whoever
+/// needs another.
+const REMOTE_ADDR: &str = "0.0.0.0:4433";
+
 /// Start the engine as a detached background process, and wait until it answers.
 ///
 /// Waiting is what makes a failure visible. The engine is detached with its
 /// output in a log file, so one that stopped at once -- a port in use, a broken
 /// manifest -- used to look exactly like a button that did nothing.
+///
+/// `remote` turns remote watching on. It opens a port, so the webview asks first.
 #[tauri::command]
 pub async fn start_engine(
     pipe: State<'_, Pipe>,
     launcher: State<'_, EngineLauncher>,
+    remote: bool,
 ) -> Result<()> {
     let failed = |message: String| UiError {
         kind: "other",
@@ -378,7 +387,7 @@ pub async fn start_engine(
         message,
     };
     let mut starting = launcher
-        .start(&pipe.0)
+        .start(&pipe.0, remote.then_some(REMOTE_ADDR))
         .map_err(|e| failed(format!("{e:#}")))?;
 
     let deadline = tokio::time::Instant::now() + START_TIMEOUT;
