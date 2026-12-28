@@ -89,8 +89,9 @@ Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $stage
 # straight into wherever the installer points it.
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-# The `sha256sum` format, so it can be checked on any platform too.
-Set-Content -Path (Join-Path $dist "SHA256SUMS") -Value "$hash  $name.zip" -Encoding ascii
+# The `sha256sum` format, so it can be checked on any platform too. That needs a
+# bare newline: `sha256sum -c` takes a carriage return as part of the file name.
+Set-Content -Path (Join-Path $dist "SHA256SUMS") -Value "$hash  $name.zip`n" -NoNewline -Encoding ascii
 
 Step "Done"
 Get-ChildItem $stage -Recurse -File | ForEach-Object {

@@ -52,7 +52,7 @@ ID        AGENT        BRANCH         STATUS     FOR  PID    RULE
 argus-cli approve 3f
 ```
 
-`argus-cli --help` lists the rest: `screen`, `send`, `watch`, `kill`,
+`argus-cli --help` lists the rest: `screen`, `send`, `watch`, `invite`, `kill`,
 `resume`, `shutdown`.
 
 ## Upgrade or uninstall

@@ -12,13 +12,14 @@ keys answer its prompts. See [manifests/](manifests/README.md).
 
 Windows-native, written in Rust, built on [ConPTY](https://devblogs.microsoft.com/commandline/windows-command-line-introducing-the-windows-pseudo-console-conpty/).
 
-> **Status: 0.2.** The engine runs as a daemon, and both the desktop app and
+> **Status: 0.3.** The engine runs as a daemon, and both the desktop app and
 > `argus-cli` drive it. Each agent can get a git worktree on a branch of its
 > own. The session list survives an engine restart, and a session lost in a
 > crash can be resumed back into the same conversation. The app tiles every
 > agent's screen, puts the one that needs you up front, and sends a Windows
 > notification when you're looking elsewhere. A zoomed pane is the agent's real
-> terminal, live and typeable.
+> terminal, live and typeable. Someone you invite can watch a session from their
+> own machine.
 > See [DESIGN.md](DESIGN.md) for the architecture and the build order.
 
 ## Why
@@ -65,7 +66,7 @@ A specific version, or to uninstall (your session history in
 `%LOCALAPPDATA%\Argus` stays unless you add `-Purge`):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.2.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.3.0
 ```
 
 ```powershell
@@ -91,7 +92,7 @@ To build the same zip a release ships, and install from it:
 ```
 
 ```powershell
-.\install.ps1 -FromZip dist\argus-0.2.0-x86_64-pc-windows-msvc.zip
+.\install.ps1 -FromZip dist\argus-0.3.0-x86_64-pc-windows-msvc.zip
 ```
 
 A release is that zip and its `SHA256SUMS`, published under a version tag that
@@ -101,7 +102,7 @@ a clean runner and publishes it, and refuses a tag that disagrees with
 `Cargo.toml`.
 
 ```powershell
-git tag v0.2.0; git push origin v0.2.0
+git tag v0.3.0; git push origin v0.3.0
 ```
 
 Then the npm package, whose version must match. It downloads that release
@@ -118,7 +119,7 @@ npm publish
 To try the npm package against a local build first, point it at the zip:
 
 ```powershell
-$env:ARGUS_ZIP = "$PWD\dist\argus-0.2.0-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
+$env:ARGUS_ZIP = "$PWD\dist\argus-0.3.0-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
 ```
 
 ### The desktop app

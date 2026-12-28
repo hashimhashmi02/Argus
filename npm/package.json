@@ -1,6 +1,6 @@
 {
   "name": "argus-agents",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Run several coding agents (Claude Code and more) side by side on Windows, each in its own terminal and git worktree, and see which one needs you.",
   "keywords": [
     "claude-code",
