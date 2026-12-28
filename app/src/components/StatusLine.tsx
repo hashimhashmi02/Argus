@@ -147,7 +147,7 @@ export function StatusLine(props: Props) {
     return (
       <footer className="status is-prompt" role="alertdialog" aria-label="Confirm remote watching">
         <span className="status-text">
-          start-server with remote watching? opens port 4433 to people you invite (y/n)
+          start-server with remote watching? opens port 4433; watching needs an invite (y/n)
         </span>
         <button type="button" className="answer" onClick={props.onConfirm}>
           y
