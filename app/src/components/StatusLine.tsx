@@ -336,6 +336,9 @@ function InvitePrompt(props: Props & { prompt: { id: string; token: string } }) 
           // part a person checks against what they were told.
           e.currentTarget.scrollLeft = 0;
         }}
+        // The window's own keys stand aside for whatever is typed in an input, so
+        // the way out has to be on the input itself.
+        onKeyDown={(e) => e.key === "Escape" && props.onCancel()}
         autoFocus
       />
       <button
