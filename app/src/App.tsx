@@ -21,7 +21,7 @@ import {
 import "./App.css";
 
 /** The prompts a bare `y` or `n` answers. The others have an input to type into. */
-const YES_NO = new Set<Prompt["kind"]>(["kill", "forget", "tidy", "stop"]);
+const YES_NO = new Set<Prompt["kind"]>(["kill", "forget", "tidy", "stop", "start-remote"]);
 /** How long a pane must have been asking before `y` or `n` will answer it. */
 const ARM_MS = 500;
 /** How long "answer sent" holds before the prompt comes back if nothing changed. */
@@ -157,21 +157,26 @@ export default function App() {
     [fail],
   );
 
-  const startEngine = useCallback(async () => {
-    if (starting) return;
-    setStarting(true);
-    say("starting the engine");
-    try {
-      await api.startEngine(false);
-      sessions.refresh();
-      agents.refresh();
-    } catch (err) {
-      fail(err);
-    } finally {
-      // The engine needs a moment to bind its pipe; the next poll shows it.
-      setTimeout(() => setStarting(false), 1500);
-    }
-  }, [starting, say, fail, sessions, agents]);
+  const startEngine = useCallback(
+    async (remote: boolean) => {
+      if (starting) return;
+      setStarting(true);
+      say("starting the engine");
+      try {
+        await api.startEngine(remote);
+        setMessage(undefined);
+        sessions.refresh();
+        agents.refresh();
+        // It has answered, but this window shows "no server" until the next poll
+        // does too, and the button must not invite a second press until then.
+        setTimeout(() => setStarting(false), 1500);
+      } catch (err) {
+        fail(err);
+        setStarting(false);
+      }
+    },
+    [starting, say, fail, sessions, agents],
+  );
 
   // Minting is a round trip to the engine, so the prompt only opens once a
   // token exists -- an empty box that fills in later reads as a bug.
@@ -211,6 +216,7 @@ export default function App() {
         .then(() => sessions.refresh())
         .catch(fail);
     }
+    if (p.kind === "start-remote") startEngine(true);
     if (p.kind === "tidy") {
       api
         .forgetFinished()
@@ -292,7 +298,10 @@ export default function App() {
           if (currentSession?.resumable) resume(currentSession.id);
           break;
         case "start":
-          startEngine();
+          if (notRunning) startEngine(false);
+          break;
+        case "start-remote":
+          if (notRunning) setPrompt({ kind: "start-remote" });
           break;
         case "stop":
           if (!notRunning) setPrompt({ kind: "stop" });
@@ -407,6 +416,8 @@ export default function App() {
         run("type");
       } else if (e.key === "s" && notRunning) {
         run("start");
+      } else if (e.key === "S") {
+        run("start-remote");
       } else if (e.key === "Q") {
         run("stop");
       } else if (e.key === "s" && !notRunning) {
@@ -447,7 +458,7 @@ export default function App() {
     <div className="mux">
       <main className="panes">
         {notRunning ? (
-          <NoServer starting={starting} onStart={startEngine} />
+          <NoServer starting={starting} onStart={() => startEngine(false)} />
         ) : arrangement.kind === "empty" && engine.state === "error" && !sessions.data ? (
           <EngineError message={engine.message} />
         ) : arrangement.kind === "empty" ? (
@@ -537,6 +548,10 @@ function NoServer({ starting, onStart }: { starting: boolean; onStart: () => voi
         <button type="button" className="act" onClick={onStart} disabled={starting}>
           <b>s</b> {starting ? "starting the engine" : "start the engine"}
         </button>
+      </p>
+      <p className="notice-body">
+        To let someone you invite watch a session from another machine, start it with S instead. That
+        also opens a port.
       </p>
     </div>
   );
