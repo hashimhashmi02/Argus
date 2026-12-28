@@ -548,6 +548,44 @@ async fn typing_into_a_finished_session_is_reported_but_killing_it_again_is_fine
     ));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_session_can_be_forgotten_but_a_running_one_cannot() {
+    let engine = start("forget");
+    let mut client = Client::connect(&engine.pipe).await.unwrap();
+
+    let id = spawn_shell(&mut client).await.id;
+    let running = client.call(Request::Forget { id: id.clone() }).await;
+    match running {
+        Err(ClientError::Rpc(error)) => {
+            assert_eq!(error.code, ErrorCode::BadRequest);
+            assert!(error.message.contains("kill it first"), "{}", error.message);
+        }
+        other => panic!("a running session was forgotten: {other:?}"),
+    }
+
+    client.call(Request::Kill { id: id.clone() }).await.unwrap();
+    poll_until(&mut client, &id, "the kill", |v| {
+        v.session.status == Status::Done
+    })
+    .await;
+
+    // By prefix, like every other command.
+    let forget = Request::Forget {
+        id: id[..4].to_string(),
+    };
+    assert!(matches!(client.call(forget).await, Ok(Reply::Done)));
+    match client.call(Request::List).await.unwrap() {
+        Reply::Sessions { sessions } => assert!(sessions.is_empty(), "{sessions:?}"),
+        other => panic!("unexpected reply {other:?}"),
+    }
+
+    let again = Request::Forget { id };
+    assert_eq!(
+        expect_error(&mut client, again).await,
+        ErrorCode::UnknownSession
+    );
+}
+
 #[test]
 fn duplicate_agent_ids_are_refused_at_startup() {
     // Otherwise `spawn` would silently launch whichever was loaded last.
