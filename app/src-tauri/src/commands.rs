@@ -302,6 +302,13 @@ pub async fn kill_session(pipe: State<'_, Pipe>, id: String) -> Result<()> {
     Ok(())
 }
 
+/// Drop a finished session from the list. The engine refuses one still running.
+#[tauri::command]
+pub async fn forget_session(pipe: State<'_, Pipe>, id: String) -> Result<()> {
+    call(&pipe, Request::Forget { id }).await?;
+    Ok(())
+}
+
 /// Start a finished session again under its own id. No size: the pane resizes
 /// the session to fit as soon as it is zoomed, as it does for a new one.
 #[tauri::command]
