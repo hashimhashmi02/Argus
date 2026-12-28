@@ -916,14 +916,24 @@ async fn watching_a_finished_session_shows_its_last_screen_and_ends() {
         .watch(&session.id)
         .await
         .unwrap();
-    match next_event(&mut watcher, "the last screen").await {
-        Some(WatchEvent::Repaint { data, .. }) => assert!(data.contains("last-words")),
+    // `done` is about the process, and is reported while its last output is still
+    // being read. A watcher that arrives in that moment gets the rest as output,
+    // so what is promised is that it sees the last words before the end, not that
+    // the first repaint already has them.
+    let mut seen = match next_event(&mut watcher, "the last screen").await {
+        Some(WatchEvent::Repaint { data, .. }) => data,
         other => panic!("expected the last screen, got {other:?}"),
+    };
+    loop {
+        match next_event(&mut watcher, "the end").await {
+            Some(WatchEvent::Output { data } | WatchEvent::Repaint { data, .. }) => {
+                seen.push_str(&data);
+            }
+            Some(WatchEvent::Ended) => break,
+            None => panic!("the stream closed without saying the session ended"),
+        }
     }
-    assert_eq!(
-        next_event(&mut watcher, "the end").await,
-        Some(WatchEvent::Ended)
-    );
+    assert!(seen.contains("last-words"), "{seen:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
