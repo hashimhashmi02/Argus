@@ -132,7 +132,7 @@ npm run tauri dev
 
 The first build compiles Tauri and takes a few minutes. If no engine is running,
 the app offers to start one, detached, so closing the window never stops an
-agent.
+agent. If the engine can't start, the status line says why.
 
 The window works like tmux. Every session is a pane showing its real screen,
 and the status line along the bottom flags each one: `!` needs you, `#` working,
@@ -151,6 +151,7 @@ and the status line along the bottom flags each one: `!` needs you, `#` working,
 | `f` | Forget the pane's finished or lost session, after asking |
 | `F` | Forget every finished session, after asking. Lost ones stay |
 | `s` | Mint an invite to [watch the pane from another machine](#watching-from-another-machine) |
+| `s` / `S` | With no engine running: start it / start it with remote watching on |
 | `Q` | Stop the engine and every session, after asking |
 
 `c` asks for an agent, an optional working folder (`-c`), and an optional
@@ -262,8 +263,9 @@ Someone else can watch one of your sessions live from their own computer. They
 see its terminal and nothing else. They can't type, can't see your other sessions,
 and get none of your files beyond what that terminal shows.
 
-Off by default. Stop the engine if it's running, then start it yourself with an
-address to listen on, because an engine started from the window has this off:
+Off by default, and decided when the engine starts, so stop it first if it's
+running. In the window, press `S` instead of `s` to start it with this on. Or
+start it yourself, with an address to listen on:
 
 ```powershell
 argus-engine --quic 0.0.0.0:4433
