@@ -89,6 +89,19 @@ pub enum ResumeError {
     AlreadyResuming(String),
 }
 
+/// Why a session cannot be forgotten.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ForgetError {
+    #[error("no session `{0}`")]
+    NotFound(String),
+
+    #[error("session {0} is still running; kill it first")]
+    Running(String),
+
+    #[error("session {0} is being resumed")]
+    Resuming(String),
+}
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum LookupError {
     #[error("no session matches `{0}`")]
@@ -107,7 +120,8 @@ pub enum LookupError {
 ///
 /// Finished sessions stay listed. "It exited with code 1 four minutes ago" is
 /// exactly what someone coming back to their desk wants to see, and a session
-/// that vanished from the list the moment it ended would hide it.
+/// that vanished from the list the moment it ended would hide it. They leave when
+/// somebody says so, through [`forget`](Registry::forget), and never on their own.
 pub struct Registry<H> {
     /// A `std` mutex, not `tokio`'s, on purpose.
     ///
@@ -274,6 +288,33 @@ impl<H: Clone> Registry<H> {
         if let Some(entry) = self.sessions.lock().unwrap().get_mut(id) {
             entry.resuming = false;
         }
+    }
+
+    /// Drop a finished session from the table, for good.
+    ///
+    /// Takes the full id, and `is_live`, for the reasons
+    /// [`begin_resume`](Self::begin_resume) does.
+    ///
+    /// A live session is refused rather than dropped. Its task owns the process
+    /// and does not need the table, so the agent would run on with no id to
+    /// reach it by: not listed, not killable, and still editing files. One being
+    /// resumed is refused for the same reason, a moment earlier.
+    ///
+    /// The check and the removal happen under one lock, so a resume cannot
+    /// slip in between them.
+    pub fn forget(&self, id: &str, is_live: impl FnOnce(&H) -> bool) -> Result<(), ForgetError> {
+        let mut sessions = self.sessions.lock().unwrap();
+        let entry = sessions
+            .get(id)
+            .ok_or_else(|| ForgetError::NotFound(id.to_string()))?;
+        if entry.resuming {
+            return Err(ForgetError::Resuming(id.to_string()));
+        }
+        if entry.handle.as_ref().is_some_and(is_live) {
+            return Err(ForgetError::Running(id.to_string()));
+        }
+        sessions.remove(id);
+        Ok(())
     }
 
     /// Find a session by full id, or by any prefix that names exactly one.
@@ -544,6 +585,64 @@ mod resume_tests {
             Err(ResumeError::Running(live.clone()))
         );
         assert!(registry.begin_resume(&finished, is_live).is_ok());
+    }
+
+    #[test]
+    fn a_forgotten_session_is_gone_and_the_rest_keep_their_order() {
+        let registry: Registry<u32> = Registry::new();
+        let ids: Vec<String> = (0..3)
+            .map(|_| registry.insert("shell", None, None, None, 2))
+            .collect();
+
+        assert_eq!(registry.forget(&ids[1], is_live), Ok(()));
+
+        let listed: Vec<String> = registry.list().into_iter().map(|e| e.id).collect();
+        assert_eq!(listed, [ids[0].clone(), ids[2].clone()]);
+        assert_eq!(
+            registry.forget(&ids[1], is_live),
+            Err(ForgetError::NotFound(ids[1].clone()))
+        );
+    }
+
+    #[test]
+    fn a_session_lost_with_an_earlier_engine_can_be_forgotten() {
+        let registry = with_lost_session();
+        assert_eq!(registry.forget("3fa1c2d4", is_live), Ok(()));
+        assert!(registry.is_empty());
+    }
+
+    #[test]
+    fn a_live_session_is_never_forgotten() {
+        // Dropping it would leave the agent running with nothing to stop it by.
+        let registry: Registry<u32> = Registry::new();
+        let live = registry.insert("shell", None, None, None, 1);
+        assert_eq!(
+            registry.forget(&live, is_live),
+            Err(ForgetError::Running(live.clone()))
+        );
+        assert!(registry.find(&live).is_ok());
+    }
+
+    #[test]
+    fn a_session_being_resumed_is_not_forgotten_under_the_resume() {
+        let registry = with_lost_session();
+        registry.begin_resume("3fa1c2d4", is_live).unwrap();
+        assert_eq!(
+            registry.forget("3fa1c2d4", is_live),
+            Err(ForgetError::Resuming("3fa1c2d4".into()))
+        );
+        // The process it starts still has a place to go.
+        registry.finish_resume("3fa1c2d4", 1);
+        assert_eq!(registry.find("3fa1c2d4").unwrap().handle, Some(1));
+    }
+
+    #[test]
+    fn forgetting_takes_a_full_id_not_a_prefix() {
+        let registry = with_lost_session();
+        assert_eq!(
+            registry.forget("3f", is_live),
+            Err(ForgetError::NotFound("3f".into()))
+        );
     }
 
     #[test]
