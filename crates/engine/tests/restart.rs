@@ -587,6 +587,47 @@ async fn a_lost_session_is_resumed_under_its_own_id_in_its_own_folder() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_forgotten_session_stays_forgotten_after_a_restart() {
+    let scratch = Scratch::new("forget");
+    let pipe = unique_pipe_name("restart-forget");
+
+    // ---- first life: two sessions, both lost in a crash ----------------------
+    let mut engine = EngineProcess::start(&scratch, &pipe);
+    let mut client = engine.connect().await;
+    let dropped = spawn(&mut client).await;
+    let kept = spawn(&mut client).await;
+    wait_file(&scratch.state(), "both sessions", |state| {
+        session_in_file(state, &dropped).is_some() && session_in_file(state, &kept).is_some()
+    })
+    .await;
+    drop(client);
+    engine.crash();
+
+    // ---- second life: one of them is forgotten -------------------------------
+    // Restored, so the engine holds no process for it, only what the file said.
+    let mut engine = EngineProcess::start(&scratch, &pipe);
+    let mut client = engine.connect().await;
+    let reply = client
+        .call(Request::Forget {
+            id: dropped.clone(),
+        })
+        .await;
+    assert!(matches!(reply, Ok(Reply::Done)), "{reply:?}");
+    wait_file(&scratch.state(), "the session gone", |state| {
+        session_in_file(state, &dropped).is_none()
+    })
+    .await;
+    drop(client);
+    engine.crash();
+
+    // ---- third life: only the other one is back ------------------------------
+    let mut engine = EngineProcess::start(&scratch, &pipe);
+    let mut client = engine.connect().await;
+    let ids: Vec<String> = list(&mut client).await.into_iter().map(|s| s.id).collect();
+    assert_eq!(ids, [kept]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_corrupt_state_file_is_quarantined_and_the_engine_still_starts() {
     let scratch = Scratch::new("corrupt");
     let pipe = unique_pipe_name("restart-corrupt");
