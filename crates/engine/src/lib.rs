@@ -23,7 +23,7 @@ use argus_protocol::{
     AgentInfo, ErrorCode, Reply, Request, Response, RpcError, ScreenView, SessionInfo, WatchEvent,
 };
 use argus_reducer::{Status, Timestamp};
-use argus_registry::{Entry, LookupError, Registry, ResumeError, now_unix_ms};
+use argus_registry::{Entry, ForgetError, LookupError, Registry, ResumeError, now_unix_ms};
 use argus_session::{Repaint, Session, SessionConfig, SessionHandle, StreamItem, Watch};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, mpsc, watch};
@@ -449,6 +449,27 @@ impl Engine {
                     tokio::time::sleep(Duration::from_millis(300)).await;
                     stop.send_replace(true);
                 });
+                Ok(Reply::Done)
+            }
+
+            Request::Forget { id } => {
+                let entry = self.find(&id)?;
+                self.registry
+                    .forget(&entry.id, |handle| handle.status() != Status::Done)
+                    .map_err(|error| {
+                        let code = match error {
+                            // Somebody else forgot it since `find`.
+                            ForgetError::NotFound(_) => ErrorCode::UnknownSession,
+                            ForgetError::Running(_) | ForgetError::Resuming(_) => {
+                                ErrorCode::BadRequest
+                            }
+                        };
+                        RpcError::new(code, error.to_string())
+                    })?;
+                // Written out now, like a spawn. A session that came back
+                // because the engine stopped within the second would look like
+                // it had refused to go.
+                self.dirty.notify_one();
                 Ok(Reply::Done)
             }
 
