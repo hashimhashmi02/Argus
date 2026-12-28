@@ -358,15 +358,44 @@ pub async fn invite_session(pipe: State<'_, Pipe>, id: String) -> Result<String>
     }
 }
 
-/// Start the engine as a detached background process.
+/// How long a new engine gets to answer. Loading manifests and a state file
+/// takes a fraction of a second; a cold disk and a virus scanner take the rest.
+const START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Start the engine as a detached background process, and wait until it answers.
+///
+/// Waiting is what makes a failure visible. The engine is detached with its
+/// output in a log file, so one that stopped at once -- a port in use, a broken
+/// manifest -- used to look exactly like a button that did nothing.
 #[tauri::command]
 pub async fn start_engine(
     pipe: State<'_, Pipe>,
     launcher: State<'_, EngineLauncher>,
 ) -> Result<()> {
-    launcher.start(&pipe.0).map_err(|e| UiError {
+    let failed = |message: String| UiError {
         kind: "other",
         code: None,
-        message: format!("{e:#}"),
-    })
+        message,
+    };
+    let mut starting = launcher
+        .start(&pipe.0)
+        .map_err(|e| failed(format!("{e:#}")))?;
+
+    let deadline = tokio::time::Instant::now() + START_TIMEOUT;
+    loop {
+        // A reply, not just a connection: the pipe exists before the engine has
+        // read its state or opened its port, and it can still fail at either.
+        if call(&pipe, Request::Agents).await.is_ok() {
+            return Ok(());
+        }
+        if let Some(reason) = starting.failure() {
+            return Err(failed(reason));
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(failed(format!(
+                "the engine was started but has not answered in {START_TIMEOUT:?}"
+            )));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }

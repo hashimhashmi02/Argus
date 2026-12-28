@@ -1,10 +1,10 @@
 //! Starting the engine when it is not already running.
 
-use std::fs::OpenOptions;
-use std::io;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 /// No console, and not tied to the console of whoever started it.
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -22,6 +22,63 @@ const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 /// `ERROR_ACCESS_DENIED`: what `CreateProcess` returns when asked to break away
 /// from a job that does not permit it.
 const ERROR_ACCESS_DENIED: i32 = 5;
+
+/// An engine that has been launched and has not yet answered.
+///
+/// Held only until it does. After that the window has no claim on it: dropping
+/// this drops a handle, not the process.
+pub struct Starting {
+    child: Child,
+    log: PathBuf,
+    /// How long the log was before this engine wrote to it. The file is shared
+    /// by every engine there has been, and the last one's troubles are not this
+    /// one's.
+    log_from: u64,
+}
+
+impl Starting {
+    /// Why the engine stopped, if it has.
+    pub fn failure(&mut self) -> Option<String> {
+        let status = self.child.try_wait().ok().flatten()?;
+        let mut said = Vec::new();
+        if let Ok(mut log) = File::open(&self.log) {
+            let _ = log.seek(SeekFrom::Start(self.log_from));
+            let _ = log.read_to_end(&mut said);
+        }
+        let said = reason(&String::from_utf8_lossy(&said));
+        Some(match said {
+            Some(reason) => format!("the engine could not start: {reason}"),
+            None => format!(
+                "the engine stopped as it started ({status}); its log is {}",
+                self.log.display()
+            ),
+        })
+    }
+}
+
+/// The error an engine printed on its way out, on one line.
+///
+/// `anyhow` prints a failed `main` as `Error: what went wrong`, then a
+/// `Caused by:` list, one cause to a line. The window has one line to say it in.
+fn reason(log: &str) -> Option<String> {
+    // Only at the start of a line: a cause may well say "Error: " itself.
+    let (at, start) = log
+        .match_indices("Error: ")
+        .filter(|(at, _)| *at == 0 || log[..*at].ends_with('\n'))
+        .last()?;
+    let error = &log[at + start.len()..];
+    let parts: Vec<&str> = error
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && *line != "Caused by:")
+        // Two causes or more are numbered.
+        .map(|line| match line.split_once(": ") {
+            Some((n, cause)) if n.parse::<u32>().is_ok() => cause,
+            _ => line,
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(": "))
+}
 
 /// Knows where the engine binary and its manifests are.
 pub struct EngineLauncher {
@@ -63,7 +120,7 @@ impl EngineLauncher {
     ///
     /// The engine's own log goes to `engine.log` beside its state file, since a
     /// detached process has nowhere else to write.
-    pub fn start(&self, pipe: &str) -> anyhow::Result<()> {
+    pub fn start(&self, pipe: &str) -> anyhow::Result<Starting> {
         use anyhow::Context;
 
         if !self.exe.is_file() {
@@ -83,6 +140,7 @@ impl EngineLauncher {
             .append(true)
             .open(&log_path)
             .with_context(|| format!("could not open {}", log_path.display()))?;
+        let log_from = log.metadata()?.len();
 
         let mut command = Command::new(&self.exe);
         command.arg("--pipe").arg(pipe);
@@ -126,10 +184,14 @@ impl EngineLauncher {
             other => other,
         };
 
-        // The child handle is dropped immediately: the UI does not own the
-        // engine and must not wait on it, kill it on exit, or hold it open.
-        spawned.with_context(|| format!("could not start {}", self.exe.display()))?;
-        Ok(())
+        // Watched only until it answers. The UI does not own the engine and must
+        // not kill it on exit or hold it open.
+        let child = spawned.with_context(|| format!("could not start {}", self.exe.display()))?;
+        Ok(Starting {
+            child,
+            log: log_path,
+            log_from,
+        })
     }
 }
 
@@ -137,5 +199,52 @@ fn log_path() -> PathBuf {
     match std::env::var_os("LOCALAPPDATA") {
         Some(dir) => PathBuf::from(dir).join("Argus").join("engine.log"),
         None => PathBuf::from(".argus").join("engine.log"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_start_is_told_on_one_line() {
+        let log = "[argus-engine] agents: claude-code, shell\n\
+                   Error: could not bind 192.0.2.55:4433\n\n\
+                   Caused by:\n    \
+                   The requested address is not valid in its context. (os error 10049)\n";
+        assert_eq!(
+            reason(log).as_deref(),
+            Some(
+                "could not bind 192.0.2.55:4433: The requested address is not valid \
+                 in its context. (os error 10049)"
+            )
+        );
+    }
+
+    #[test]
+    fn numbered_causes_lose_their_numbers_and_addresses_keep_their_colons() {
+        let log = "Error: in C:\\Argus\\manifests\\shell.json\n\n\
+                   Caused by:\n    0: could not parse the manifest\n    1: expected `,` at line 4\n";
+        assert_eq!(
+            reason(log).as_deref(),
+            Some(
+                "in C:\\Argus\\manifests\\shell.json: could not parse the manifest: \
+                 expected `,` at line 4"
+            )
+        );
+    }
+
+    #[test]
+    fn a_cause_that_says_error_itself_does_not_cut_the_story_short() {
+        let log = "Error: could not write the state file\n\nCaused by:\n    Disk Error: full\n";
+        assert_eq!(
+            reason(log).as_deref(),
+            Some("could not write the state file: Disk Error: full")
+        );
+    }
+
+    #[test]
+    fn an_engine_that_said_nothing_gives_no_reason() {
+        assert_eq!(reason("[argus-engine] agents: shell\n"), None);
     }
 }
