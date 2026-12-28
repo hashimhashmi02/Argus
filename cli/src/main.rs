@@ -26,7 +26,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use argus_control_server::{
-    Client, ClientError, Invite, InviteError, Watcher, default_pipe_name, pipe_path, quic_connect,
+    Client, ClientError, Forgotten, Invite, InviteError, Watcher, default_pipe_name, pipe_path,
+    quic_connect,
 };
 use argus_protocol::{Reply, Request, WatchEvent};
 use clap::{Parser, Subcommand};
@@ -155,7 +156,15 @@ enum Command {
     #[command(alias = "rm")]
     Forget {
         /// Session id, or any prefix naming exactly one session.
-        id: String,
+        #[arg(required_unless_present = "finished")]
+        id: Option<String>,
+
+        /// Forget every session that has finished, killed ones included.
+        ///
+        /// Lost ones stay: they were still running when an engine stopped, and
+        /// `resume` may bring them back. Name them one at a time to drop them.
+        #[arg(long, conflicts_with = "id")]
+        finished: bool,
     },
 
     /// Mint an invite to watch one session from another machine.
@@ -244,6 +253,8 @@ enum Action {
     /// Type a line and press Enter as a separate keystroke. See
     /// [`Client::send_line`] for why that has to be two writes, not one.
     Line { id: String, text: String },
+    /// Forget every session that has finished.
+    ForgetFinished,
     /// Follow a session's terminal until it ends.
     Watch { id: String },
     /// The same, for a session on the machine an invite names.
@@ -253,6 +264,7 @@ enum Action {
 /// What came back.
 enum Outcome {
     Reply(Reply),
+    Forgot(Forgotten),
     /// A watch, already written out as it arrived.
     Streamed,
 }
@@ -315,7 +327,8 @@ impl Command {
             Command::Deny { id } => Request::Respond { id, approve: false },
             Command::Resize { id, cols, rows } => Request::Resize { id, cols, rows },
             Command::Kill { id } => Request::Kill { id },
-            Command::Forget { id } => Request::Forget { id },
+            Command::Forget { id: Some(id), .. } => Request::Forget { id },
+            Command::Forget { id: None, .. } => return Ok(Action::ForgetFinished),
             Command::Resume { id, size } => Request::Resume {
                 id,
                 cols: size.map(|(c, _)| c),
@@ -428,6 +441,11 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 .send_line(&id, &text)
                 .await
                 .map(|()| Outcome::Reply(Reply::Done)),
+            Action::ForgetFinished => Client::connect(&pipe)
+                .await?
+                .forget_finished()
+                .await
+                .map(Outcome::Forgot),
             Action::Watch { id } => {
                 let watcher = Client::connect(&pipe).await?.watch(&id).await?;
                 mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
@@ -445,6 +463,16 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
+        // Several requests behind it, so what `--json` prints is the reply the
+        // last of them got, which is the reply they all got.
+        Ok(Outcome::Forgot(_)) if cli.json => {
+            println!("{}", serde_json::to_string_pretty(&Reply::Done)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Ok(Outcome::Forgot(forgotten)) => {
+            println!("{}", render::forgotten(forgotten));
+            Ok(ExitCode::SUCCESS)
+        }
         Ok(Outcome::Reply(reply)) => {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&reply)?);
