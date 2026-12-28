@@ -148,6 +148,8 @@ and the status line along the bottom flags each one: `!` needs you, `#` working,
 | `c` | Start a new session |
 | `x` | Kill the pane's session, after asking |
 | `r` | Resume the pane's finished or lost session |
+| `f` | Forget the pane's finished or lost session, after asking |
+| `F` | Forget every finished session, after asking. Lost ones stay |
 | `s` | Mint an invite to [watch the pane from another machine](#watching-from-another-machine) |
 | `Q` | Stop the engine and every session, after asking |
 
@@ -227,6 +229,7 @@ ids accepted by any unique prefix:
 | `watch <id>` | Mirror its terminal here, live and in colour, read-only, until it ends or Ctrl+C. Also takes an [invite](#watching-from-another-machine) |
 | `kill <id>` | Stop it |
 | `resume <id>` | Start a finished or lost session again, same id, same folder, same conversation |
+| `forget <id>` | Take a finished or lost session off the list. `--finished` takes every finished one |
 | `shutdown` | Stop every session, then the engine. They are recorded as finished, not lost |
 | `invite <id>` | Mint a token letting one person watch that session from another machine |
 
@@ -310,6 +313,12 @@ A lost session whose agent can resume is marked `*` in the list, and
 conversation, not just the latest one in the folder: Argus starts every Claude
 session with a conversation id of its own and asks for that id back. See
 [DESIGN.md](DESIGN.md#resuming-a-session).
+
+Finished sessions stay on the list until you say otherwise. `forget <id>`, or `f`
+in the window, drops one, and `forget --finished`, or `F`, drops them all except
+the lost ones, which were cut off rather than finished. Only Argus's record goes:
+the agent's files, its worktree and its own conversation history stay where they
+are. Argus can't resume a session it has forgotten, though.
 
 If the state file is ever unreadable, it is moved aside — never overwritten — and
 the engine says where it went.
