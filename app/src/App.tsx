@@ -202,6 +202,12 @@ export default function App() {
 
   const confirm = (p: Prompt) => {
     if (p.kind === "kill") api.kill(p.id).catch(fail);
+    if (p.kind === "forget") {
+      api
+        .forget(p.id)
+        .then(() => sessions.refresh())
+        .catch(fail);
+    }
     if (p.kind === "stop") {
       say("stopping the engine");
       api
@@ -249,6 +255,19 @@ export default function App() {
         case "kill":
           if (live) setPrompt({ kind: "kill", id: currentSession.id });
           break;
+        case "forget":
+          // Only a finished session, and on a key of its own rather than a second
+          // meaning for `x`: clearing a row of dead panes is `f y f y f y`, and
+          // the same rhythm on `x` would end by killing the live one after them.
+          if (!currentSession) break;
+          if (live) {
+            // That rhythm's last `y` must not answer this one's question either.
+            armedAt.current = performance.now();
+            say(`${currentSession.id} is still running; x kills it`);
+            break;
+          }
+          setPrompt({ kind: "forget", id: currentSession.id });
+          break;
         case "resume":
           // No confirmation: it starts the agent again, in the folder and
           // conversation it had -- nothing is lost by doing it by mistake.
@@ -265,7 +284,7 @@ export default function App() {
           break;
       }
     },
-    [apply, current, currentSession, notRunning, resume, share, startEngine, zoomed],
+    [apply, current, currentSession, notRunning, resume, say, share, startEngine, zoomed],
   );
 
   // The key typed after the terminal's prefix (Ctrl+B), as tmux binds them.
@@ -321,7 +340,7 @@ export default function App() {
       if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
       if (target.closest("input, textarea, select")) return;
 
-      if (prompt?.kind === "kill" || prompt?.kind === "stop") {
+      if (prompt?.kind === "kill" || prompt?.kind === "forget" || prompt?.kind === "stop") {
         if (e.key === "y") {
           setPrompt(undefined);
           confirm(prompt);
@@ -358,6 +377,8 @@ export default function App() {
         run("new");
       } else if (e.key === "x") {
         run("kill");
+      } else if (e.key === "f") {
+        run("forget");
       } else if (e.key === "r") {
         run("resume");
       } else if (e.key === ":") {
@@ -533,6 +554,7 @@ function NoSessions({ loading, onNew }: { loading: boolean; onNew: () => void })
     [":", "send-keys", "type one line into the current pane"],
     ["x", "kill-pane", "stop the current session, after asking"],
     ["r", "respawn-pane", "start a finished or lost session again, where it left off"],
+    ["f", "", "take a finished or lost session off the list, after asking"],
     ["s", "", "mint an invite to watch the current session from elsewhere"],
     ["Q", "kill-server", "stop the engine and every session, after asking"],
   ];
