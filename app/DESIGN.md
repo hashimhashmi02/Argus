@@ -187,7 +187,7 @@ Rectangles only (radius 0 everywhere, buttons included). Borders are 1px rules. 
 ### Status line
 The tmux status row: `[argus]`, the window list, contextual key hints, the engine's state and a `HH:MM dd-Mon-yy` clock, in reverse video (Terminal Black on Terminal White).
 - **Window list:** `index:agent` plus tmux flags — `*` current, `Z` zoomed, `!` bell (needs you), `#` activity (working), `~` silence (idle); a finished session carries none. A bell entry is reversed again into a black notch with bold Bell Yellow text.
-- **As a prompt:** the whole row turns Bell Yellow and becomes the question — `send-keys -t 0:shell` with an input, `kill-pane 1:shell 1a2b3c4d? (y/n)`, or `new-window` with the agents as a radio row (the chosen one in a black notch) and `-c` for the working directory. Hints name keys in words (`enter`, `esc`, `up/down`), as tmux does.
+- **As a prompt:** the whole row turns Bell Yellow and becomes the question — `send-keys -t 0:shell` with an input, `kill-pane 1:shell 1a2b3c4d? (y/n)`, `forget 1:shell 1a2b3c4d? (y/n)`, or `new-window` with the agents as a radio row (the chosen one in a black notch) and `-c` for the working directory. Hints name keys in words (`enter`, `esc`, `up/down`), as tmux does.
 - **As a message:** a black row in Bright White (or Exit Red for an error) for six seconds, or until clicked.
 - **While typing in a live terminal:** the hints become `typing · C-b d stop typing · C-b z tile`, since every other key now belongs to the agent. A pressed prefix shows as a `^B` notch, black with bold Bell Yellow, because the next key is a command waiting to be given.
 - **Hover:** underline with a 0.2em offset. **Focus:** 1px black outline.
@@ -212,7 +212,7 @@ Zooming, tiling back, and a bell's pane swelling into the main tile are one view
 - **Do** spell keys as tmux names them (`enter`, `esc`, `C-c`, `up/down`) in hints and key rows.
 - **Do** keep every chrome row one 20px line of 13px Cascadia Mono.
 - **Do** keep only screen text selectable; chrome is `user-select: none`.
-- **Do** mark finished panes in place — dashed border, `dead, status N` or `lost` — rather than removing them.
+- **Do** mark finished panes in place — dashed border, `dead, status N` or `lost` — and leave them there until someone forgets them with `f`.
 
 ### Don't:
 - **Don't** add a sidebar, cards, rounded corners, shadows or glows; the generic SaaS admin dashboard is the anti-reference.
