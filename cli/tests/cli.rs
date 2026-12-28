@@ -425,6 +425,33 @@ async fn resume_refuses_an_agent_that_cannot_and_takes_a_size() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn forget_takes_a_finished_session_off_the_list() {
+    let engine = start("cli-forget");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+
+    // Refused while it runs, and still there to be killed.
+    let refused = cli(pipe, &["forget", &id]).await;
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        stderr(&refused).contains("kill it first"),
+        "{}",
+        stderr(&refused)
+    );
+
+    cli(pipe, &["kill", &id]).await;
+    poll(pipe, &["list"], "the session to finish", |out| {
+        out.contains("done")
+    })
+    .await;
+
+    let forgotten = cli(pipe, &["forget", &id[..4]]).await;
+    assert!(forgotten.status.success(), "{}", stderr(&forgotten));
+    let listed = stdout(&cli(pipe, &["list"]).await);
+    assert!(!listed.contains(&id), "{listed}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn no_engine_exits_3_with_a_hint() {
     // Distinct from exit 1, so a script can tell "the engine said no" from
     // "there is no engine to ask".

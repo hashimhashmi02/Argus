@@ -147,6 +147,17 @@ enum Command {
     /// Stop a session. Killing one that has already finished succeeds.
     Kill { id: String },
 
+    /// Drop a finished or lost session from the list.
+    ///
+    /// Only Argus's record of it goes: the agent's files, its worktree and its
+    /// own conversation history stay. But Argus can't resume it afterwards. A
+    /// running session is refused; `kill` it first.
+    #[command(alias = "rm")]
+    Forget {
+        /// Session id, or any prefix naming exactly one session.
+        id: String,
+    },
+
     /// Mint an invite to watch one session from another machine.
     ///
     /// Prints one token. Whoever holds it can follow that session's terminal
@@ -304,6 +315,7 @@ impl Command {
             Command::Deny { id } => Request::Respond { id, approve: false },
             Command::Resize { id, cols, rows } => Request::Resize { id, cols, rows },
             Command::Kill { id } => Request::Kill { id },
+            Command::Forget { id } => Request::Forget { id },
             Command::Resume { id, size } => Request::Resume {
                 id,
                 cols: size.map(|(c, _)| c),
