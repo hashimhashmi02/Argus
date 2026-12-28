@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AgentInfo, SessionInfo } from "../api";
-import { flag } from "../format";
+import { count, finished, flag } from "../format";
 import { keepFocus } from "../layout";
 
 /** A question the status line is asking, as tmux's command prompt would. */
@@ -8,6 +8,7 @@ export type Prompt =
   | { kind: "send"; id: string }
   | { kind: "kill"; id: string }
   | { kind: "forget"; id: string }
+  | { kind: "tidy" }
   | { kind: "stop" }
   | { kind: "invite"; id: string; token: string }
   | { kind: "new" };
@@ -27,6 +28,7 @@ export type Command =
   | "send"
   | "kill"
   | "forget"
+  | "tidy"
   | "resume"
   | "start"
   | "stop"
@@ -103,12 +105,30 @@ export function StatusLine(props: Props) {
       </footer>
     );
   }
+  if (prompt?.kind === "tidy") {
+    const over = list.filter(finished);
+    const resumable = over.filter((s) => s.resumable).length;
+    return (
+      <footer className="status is-prompt" role="alertdialog" aria-label="Confirm forget all">
+        <span className="status-text">
+          forget {count(over.length, "finished session")}?{" "}
+          {resumable > 0 && `${resumable} can't be resumed after `}(y/n)
+        </span>
+        <button type="button" className="answer" onClick={props.onConfirm}>
+          y
+        </button>
+        <button type="button" className="answer" onClick={props.onCancel}>
+          n
+        </button>
+      </footer>
+    );
+  }
   if (prompt?.kind === "stop") {
     const running = list.filter((s) => s.status !== "done").length;
     const what =
       running === 0
         ? "no sessions are running"
-        : `stops ${running} running session${running === 1 ? "" : "s"}`;
+        : `stops ${count(running, "running session")}`;
     return (
       <footer className="status is-prompt" role="alertdialog" aria-label="Confirm stop engine">
         <span className="status-text">kill-server? {what} (y/n)</span>

@@ -7,6 +7,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { api, isUiError, type SessionInfo } from "./api";
 import { usePolling } from "./usePolling";
+import { count, finished } from "./format";
 import { blocked, layout, layoutKey, morph, reduceView, type Action, type View } from "./layout";
 import { Pane, type TerminalHooks } from "./components/Pane";
 import type { TerminalControl } from "./components/Terminal";
@@ -19,6 +20,8 @@ import {
 } from "./components/StatusLine";
 import "./App.css";
 
+/** The prompts a bare `y` or `n` answers. The others have an input to type into. */
+const YES_NO = new Set<Prompt["kind"]>(["kill", "forget", "tidy", "stop"]);
 /** How long a pane must have been asking before `y` or `n` will answer it. */
 const ARM_MS = 500;
 /** How long "answer sent" holds before the prompt comes back if nothing changed. */
@@ -208,6 +211,17 @@ export default function App() {
         .then(() => sessions.refresh())
         .catch(fail);
     }
+    if (p.kind === "tidy") {
+      api
+        .forgetFinished()
+        .then(({ forgotten, lost }) => {
+          // The lost ones are still there, which looks like a failure unless said.
+          const kept = lost > 0 ? `; kept ${count(lost, "lost session")}` : "";
+          say(`forgot ${count(forgotten, "session")}${kept}`);
+          sessions.refresh();
+        })
+        .catch(fail);
+    }
     if (p.kind === "stop") {
       say("stopping the engine");
       api
@@ -268,6 +282,10 @@ export default function App() {
           }
           setPrompt({ kind: "forget", id: currentSession.id });
           break;
+        case "tidy":
+          if (list.some(finished)) setPrompt({ kind: "tidy" });
+          else say("no finished sessions to forget");
+          break;
         case "resume":
           // No confirmation: it starts the agent again, in the folder and
           // conversation it had -- nothing is lost by doing it by mistake.
@@ -284,7 +302,7 @@ export default function App() {
           break;
       }
     },
-    [apply, current, currentSession, notRunning, resume, say, share, startEngine, zoomed],
+    [apply, current, currentSession, list, notRunning, resume, say, share, startEngine, zoomed],
   );
 
   // The key typed after the terminal's prefix (Ctrl+B), as tmux binds them.
@@ -340,7 +358,7 @@ export default function App() {
       if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
       if (target.closest("input, textarea, select")) return;
 
-      if (prompt?.kind === "kill" || prompt?.kind === "forget" || prompt?.kind === "stop") {
+      if (prompt && YES_NO.has(prompt.kind)) {
         if (e.key === "y") {
           setPrompt(undefined);
           confirm(prompt);
@@ -379,6 +397,8 @@ export default function App() {
         run("kill");
       } else if (e.key === "f") {
         run("forget");
+      } else if (e.key === "F") {
+        run("tidy");
       } else if (e.key === "r") {
         run("resume");
       } else if (e.key === ":") {
@@ -555,6 +575,7 @@ function NoSessions({ loading, onNew }: { loading: boolean; onNew: () => void })
     ["x", "kill-pane", "stop the current session, after asking"],
     ["r", "respawn-pane", "start a finished or lost session again, where it left off"],
     ["f", "", "take a finished or lost session off the list, after asking"],
+    ["F", "", "the same for every finished session at once, but no lost one"],
     ["s", "", "mint an invite to watch the current session from elsewhere"],
     ["Q", "kill-server", "stop the engine and every session, after asking"],
   ];
