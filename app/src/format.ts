@@ -50,10 +50,6 @@ export function flag(s: SessionInfo): string {
 }
 
 /**
- * The status as a pane border spells it. A finished pane uses tmux's own word
- * for one whose process has gone: it is dead, with the exit status.
- */
-/**
  * How the pane says someone else is watching, or nothing when nobody is.
  *
  * An eye rather than a count at one, because one is the case the invite is
@@ -66,6 +62,10 @@ export function watchedBy(s: SessionInfo): string | undefined {
   return n === 1 ? "watched" : `watched \u00d7${n}`;
 }
 
+/**
+ * The status as a pane border spells it. A finished pane uses tmux's own word
+ * for one whose process has gone: it is dead, with the exit status.
+ */
 export function paneStatus(s: SessionInfo): string {
   if (s.status === "done") {
     if (s.lost) return "lost";
