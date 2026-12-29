@@ -107,6 +107,7 @@ export const api = {
   resume: (id: string) => invoke<SessionInfo>("resume_session", { id }),
   /** Mint a token letting one person watch this session from elsewhere. */
   invite: (id: string) => invoke<string>("invite_session", { id }),
-  startEngine: () => invoke<void>("start_engine"),
+  /** Resolves once the engine answers. `remote` opens a port for invited watchers. */
+  startEngine: (remote: boolean) => invoke<void>("start_engine", { remote }),
   stopEngine: () => invoke<void>("stop_engine"),
 };

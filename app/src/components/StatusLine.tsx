@@ -10,6 +10,7 @@ export type Prompt =
   | { kind: "forget"; id: string }
   | { kind: "tidy" }
   | { kind: "stop" }
+  | { kind: "start-remote" }
   | { kind: "invite"; id: string; token: string }
   | { kind: "new" };
 
@@ -31,6 +32,7 @@ export type Command =
   | "tidy"
   | "resume"
   | "start"
+  | "start-remote"
   | "stop"
   | "share"
   | "type"
@@ -141,6 +143,21 @@ export function StatusLine(props: Props) {
       </footer>
     );
   }
+  if (prompt?.kind === "start-remote") {
+    return (
+      <footer className="status is-prompt" role="alertdialog" aria-label="Confirm remote watching">
+        <span className="status-text">
+          start-server with remote watching? opens port 4433; watching needs an invite (y/n)
+        </span>
+        <button type="button" className="answer" onClick={props.onConfirm}>
+          y
+        </button>
+        <button type="button" className="answer" onClick={props.onCancel}>
+          n
+        </button>
+      </footer>
+    );
+  }
   if (prompt?.kind === "invite") {
     return <InvitePrompt {...props} prompt={prompt} />;
   }
@@ -192,7 +209,7 @@ function Hints({ engine, list, zoomed, current, typing, prefix, onCommand }: Pro
   const dead = list.some((s) => s.id === current && s.status === "done");
   const resumable = list.some((s) => s.id === current && s.resumable);
   if (engine.state === "down") {
-    hints.push(["s", "start engine", "start"]);
+    hints.push(["s", "start engine", "start"], ["S", "start with sharing", "start-remote"]);
   } else if (typing) {
     // Every key goes to the agent now, so only the prefix gets out.
     hints.push(["C-b d", "stop typing", "detach"], ["C-b z", "tile", "unzoom"]);
@@ -319,6 +336,9 @@ function InvitePrompt(props: Props & { prompt: { id: string; token: string } }) 
           // part a person checks against what they were told.
           e.currentTarget.scrollLeft = 0;
         }}
+        // The window's own keys stand aside for whatever is typed in an input, so
+        // the way out has to be on the input itself.
+        onKeyDown={(e) => e.key === "Escape" && props.onCancel()}
         autoFocus
       />
       <button

@@ -199,7 +199,7 @@ The tmux status row: `[argus]`, the window list, contextual key hints, the engin
 - **Footers:** a pane that needs you ends in a Bell Yellow row, `approve? y n`, whose answer keys are black notches with bold yellow letters; once answered it reads `answer sent, waiting for <agent>` until the engine reports a new status. A zoomed live pane adds a `send-keys` row above it: `Enter Escape C-c Up Down`, reversing to Terminal White on hover.
 
 ### Notices
-Whole-window text for the states with no panes, set like terminal output at the top left: `no server running` with one Bell Yellow button (`s start the engine`), `no sessions` with a `list-keys` table, `the engine is not answering` with the error and where its log is.
+Whole-window text for the states with no panes, set like terminal output at the top left: `no server running` with one Bell Yellow button (`s start the engine`) and a line of text naming `S`, which also turns remote watching on, `no sessions` with a `list-keys` table, `the engine is not answering` with the error and where its log is.
 
 ### Zoom morph (signature)
 Zooming, tiling back, and a bell's pane swelling into the main tile are one view transition. Each pane has its own transition name and animates box to box in 180ms on `cubic-bezier(0.2, 0, 0, 1)`; the snapshots are not stretched but clipped and anchored top-left, so it reads as a terminal being resized. Skipped entirely under reduced motion.
