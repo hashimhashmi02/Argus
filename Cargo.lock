@@ -196,6 +196,7 @@ dependencies = [
  "anyhow",
  "argus-control-server",
  "argus-protocol",
+ "libc",
  "tokio",
 ]
 

@@ -15,3 +15,6 @@ argus-control-server = { path = "../control-server" }
 argus-protocol = { path = "../protocol" }
 anyhow.workspace = true
 tokio = { workspace = true, features = ["time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
