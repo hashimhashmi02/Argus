@@ -20,6 +20,9 @@ mod detach;
 /// takes a fraction of a second; a cold disk and a virus scanner take the rest.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long an engine that has agreed to stop gets to do it.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// How long one attempt at asking may take, so that a pipe which accepts and
 /// then says nothing cannot use up the whole of [`START_TIMEOUT`] unseen.
 const ASK_TIMEOUT: Duration = Duration::from_secs(1);
@@ -64,6 +67,23 @@ impl Starting {
             ),
         })
     }
+}
+
+/// Wait until nothing serves `pipe` any more. False if something still does after
+/// [`STOP_TIMEOUT`].
+///
+/// An engine answers `shutdown` and exits a moment later, so that the answer can
+/// be delivered. Until then it looks like any running engine, and whoever wants to
+/// start the next one has to be able to tell when it is safe to.
+pub async fn wait_until_gone(pipe: &str) -> bool {
+    let deadline = Instant::now() + STOP_TIMEOUT;
+    while answers(pipe).await {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    true
 }
 
 /// The error an engine printed on its way out, on one line.

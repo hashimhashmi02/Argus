@@ -640,6 +640,10 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         Some((id, wait)) => perform_and_wait(action, &pipe, cli.json, &id, wait).await,
         None => perform(action, &pipe, cli.json).await,
     };
+    // Gone, not only on its way out: `shutdown` and then `start` should start one.
+    if shutdown && result.is_ok() && !argus_launcher::wait_until_gone(&pipe).await {
+        bail!("the engine agreed to stop, but is still answering");
+    }
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),

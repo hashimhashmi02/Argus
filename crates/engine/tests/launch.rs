@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use argus_control_server::{Client, unique_pipe_name};
-use argus_launcher::{EngineLauncher, answers};
+use argus_launcher::{EngineLauncher, answers, wait_until_gone};
 use argus_protocol::Request;
 
 /// A folder of its own for one engine: its state, its log and nothing else's.
@@ -47,9 +47,7 @@ impl Drop for Scratch {
 async fn stop(pipe: &str) {
     let mut client = Client::connect(pipe).await.unwrap();
     client.call(Request::Shutdown).await.unwrap();
-    while answers(pipe).await {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    assert!(wait_until_gone(pipe).await);
 }
 
 #[tokio::test]
@@ -65,6 +63,10 @@ async fn a_launched_engine_answers_and_keeps_to_its_own_files() {
     let log = std::fs::read_to_string(launcher.log_path()).unwrap();
     assert!(log.contains("listening on"), "{log}");
     assert!(scratch.0.join("state.json").is_file());
+    stop(&pipe).await;
+
+    // Once it is gone, the next one has the pipe and the state file to itself.
+    launcher.start_and_wait(&pipe, None).await.unwrap();
     stop(&pipe).await;
 }
 
