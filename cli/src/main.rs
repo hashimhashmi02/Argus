@@ -20,19 +20,24 @@
 //! | 1 | the engine refused the request, or the call failed |
 //! | 2 | bad command line (from `clap`) |
 //! | 3 | the engine is not running, or an invited watch could not reach it |
+//! | 4 | `wait` ran out of time |
 
 use std::io::Write as _;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use argus_control_server::{
     Client, ClientError, Forgotten, Invite, InviteError, Watcher, default_pipe_name, pipe_path,
     quic_connect,
 };
-use argus_protocol::{Reply, Request, WatchEvent};
+use argus_protocol::{ErrorCode, Reply, Request, RpcError, SessionInfo, WatchEvent};
 use clap::{Parser, Subcommand};
 
 mod render;
+mod wait;
+
+use wait::{POLL, Until, Verdict, Wait};
 
 #[derive(Parser)]
 #[command(
@@ -108,6 +113,9 @@ enum Command {
         /// Do not press Enter after the text.
         #[arg(long, conflicts_with = "key")]
         no_enter: bool,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// Approve whatever a session is asking, with that agent's own approve key.
@@ -117,12 +125,18 @@ enum Command {
     Approve {
         /// Session id, or any prefix naming exactly one session.
         id: String,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// Decline whatever a session is asking, with that agent's own deny key.
     Deny {
         /// Session id, or any prefix naming exactly one session.
         id: String,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// List the agents this engine can spawn.
@@ -143,6 +157,25 @@ enum Command {
         /// Session id, or any prefix naming exactly one session, or an invite.
         #[arg(value_name = "ID|INVITE", value_parser = parse_target)]
         target: Target,
+    },
+
+    /// Wait until a session stops working, then say where it stopped.
+    ///
+    /// Idle, needing you and done all count as stopped. For scripts: start an
+    /// agent, wait, and act on the line this prints. Exits 4 if the time runs
+    /// out, and 1 if the session finishes when something else was asked for.
+    Wait {
+        /// Session id, or any prefix naming exactly one session.
+        id: String,
+
+        /// Wait for this status and no other. Repeat it to accept several.
+        #[arg(long = "for", value_name = "STATUS")]
+        until: Vec<Until>,
+
+        /// Give up after this many seconds. Without it, waits as long as it
+        /// takes.
+        #[arg(long, value_name = "SECONDS")]
+        timeout: Option<u64>,
     },
 
     /// Stop a session. Killing one that has already finished succeeds.
@@ -202,6 +235,22 @@ enum Command {
     },
 }
 
+/// For the commands that type at a session: what to do afterwards.
+#[derive(clap::Args)]
+struct Then {
+    /// Then wait until the session stops working, and say where it stopped.
+    ///
+    /// Not the same as running `wait` next. Just after the keys arrive the
+    /// session still looks as it did before them, and a separate `wait` would
+    /// take that for the answer.
+    #[arg(long)]
+    wait: bool,
+
+    /// With `--wait`, give up after this many seconds and exit 4.
+    #[arg(long, value_name = "SECONDS", requires = "wait")]
+    timeout: Option<u64>,
+}
+
 /// What `watch` can be pointed at.
 #[derive(Clone)]
 enum Target {
@@ -255,6 +304,8 @@ enum Action {
     Line { id: String, text: String },
     /// Forget every session that has finished.
     ForgetFinished,
+    /// Look at a session until it gets where it is wanted.
+    Wait { id: String, wait: Wait },
     /// Follow a session's terminal until it ends.
     Watch { id: String },
     /// The same, for a session on the machine an invite names.
@@ -265,11 +316,28 @@ enum Action {
 enum Outcome {
     Reply(Reply),
     Forgot(Forgotten),
+    /// How a wait ended, and the session as it was then.
+    Waited(Verdict, Box<SessionInfo>),
     /// A watch, already written out as it arrived.
     Streamed,
 }
 
 impl Command {
+    /// The session to wait for once the command is done, if it asks for that.
+    fn waits_for(&self) -> Option<(String, Wait)> {
+        match self {
+            Command::Send { id, then, .. }
+            | Command::Approve { id, then }
+            | Command::Deny { id, then }
+                if then.wait =>
+            {
+                let timeout = then.timeout.map(Duration::from_secs);
+                Some((id.clone(), Wait::new(vec![], timeout)))
+            }
+            _ => None,
+        }
+    }
+
     fn into_action(self) -> Result<Action> {
         Ok(Action::Call(match self {
             Command::List => Request::List,
@@ -301,6 +369,7 @@ impl Command {
                 text,
                 key: None,
                 no_enter: false,
+                then: _,
             } => {
                 return Ok(Action::Line {
                     id,
@@ -312,6 +381,7 @@ impl Command {
                 text,
                 key,
                 no_enter: _,
+                then: _,
             } => {
                 let text = match key {
                     // Every key name resolves to ASCII, so this cannot fail for a
@@ -323,8 +393,8 @@ impl Command {
                 };
                 Request::SendText { id, text }
             }
-            Command::Approve { id } => Request::Respond { id, approve: true },
-            Command::Deny { id } => Request::Respond { id, approve: false },
+            Command::Approve { id, .. } => Request::Respond { id, approve: true },
+            Command::Deny { id, .. } => Request::Respond { id, approve: false },
             Command::Resize { id, cols, rows } => Request::Resize { id, cols, rows },
             Command::Kill { id } => Request::Kill { id },
             Command::Forget { id: Some(id), .. } => Request::Forget { id },
@@ -334,6 +404,12 @@ impl Command {
                 cols: size.map(|(c, _)| c),
                 rows: size.map(|(_, r)| r),
             },
+            Command::Wait { id, until, timeout } => {
+                return Ok(Action::Wait {
+                    id,
+                    wait: Wait::new(until, timeout.map(Duration::from_secs)),
+                });
+            }
             Command::Watch { target } => {
                 return Ok(match target {
                     Target::Local(id) => Action::Watch { id },
@@ -388,6 +464,41 @@ async fn mirror(mut watcher: Watcher, json: bool) -> Result<(), ClientError> {
     result
 }
 
+/// Look at `id` until `wait` is satisfied, or never will be.
+async fn wait_for(
+    client: &mut Client,
+    id: &str,
+    wait: &Wait,
+) -> Result<(Verdict, SessionInfo), ClientError> {
+    let started = Instant::now();
+    loop {
+        let session = look_at(client, id).await?;
+        let verdict = wait.judge(&session, started.elapsed());
+        if verdict != Verdict::NotYet {
+            return Ok((verdict, session));
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// One session, by id or prefix.
+///
+/// Asked for by its screen, because that is the call that names one session.
+/// `list` would leave matching the prefix, and saying when it is ambiguous, to be
+/// done here a second time.
+async fn look_at(client: &mut Client, id: &str) -> Result<SessionInfo, ClientError> {
+    match client
+        .call(Request::ReadScreen { id: id.to_string() })
+        .await?
+    {
+        Reply::Screen { screen } => Ok(screen.session),
+        other => Err(ClientError::Rpc(RpcError::new(
+            ErrorCode::Internal,
+            format!("the engine answered `read_screen` with {other:?}"),
+        ))),
+    }
+}
+
 fn print_reply(reply: Reply) {
     match reply {
         Reply::Sessions { mut sessions } => {
@@ -420,49 +531,98 @@ fn print_reply(reply: Reply) {
     }
 }
 
+/// Carry out one action.
+async fn perform(action: Action, pipe: &str, json: bool) -> Result<Outcome, ClientError> {
+    match action {
+        Action::Call(request) => Client::connect(pipe)
+            .await?
+            .call(request)
+            .await
+            .map(Outcome::Reply),
+        Action::Line { id, text } => Client::connect(pipe)
+            .await?
+            .send_line(&id, &text)
+            .await
+            .map(|()| Outcome::Reply(Reply::Done)),
+        Action::ForgetFinished => Client::connect(pipe)
+            .await?
+            .forget_finished()
+            .await
+            .map(Outcome::Forgot),
+        Action::Wait { id, wait } => {
+            let mut client = Client::connect(pipe).await?;
+            let (verdict, session) = wait_for(&mut client, &id, &wait).await?;
+            Ok(Outcome::Waited(verdict, Box::new(session)))
+        }
+        Action::Watch { id } => {
+            let watcher = Client::connect(pipe).await?.watch(&id).await?;
+            mirror(watcher, json).await.map(|()| Outcome::Streamed)
+        }
+        Action::WatchInvited(invite) => {
+            // An address nothing answers at takes half a minute to give up
+            // on, which is a long time to look at nothing.
+            eprintln!("connecting to {}", invite.addr);
+            let watcher = quic_connect(&invite).await?.watch(&invite.session).await?;
+            mirror(watcher, json).await.map(|()| Outcome::Streamed)
+        }
+    }
+}
+
+/// Carry out an action on `id`, then wait for it to have run its course.
+async fn perform_and_wait(
+    action: Action,
+    pipe: &str,
+    json: bool,
+    id: &str,
+    wait: Wait,
+) -> Result<Outcome, ClientError> {
+    let mut client = Client::connect(pipe).await?;
+    // Looked at first. Afterwards there is no telling an idle session that has
+    // not started yet from one that has already finished.
+    let before = look_at(&mut client, id).await?;
+    perform(action, pipe, json).await?;
+    let (verdict, session) = wait_for(&mut client, id, &wait.after(&before)).await?;
+    Ok(Outcome::Waited(verdict, Box::new(session)))
+}
+
 async fn run(cli: Cli) -> Result<ExitCode> {
     let pipe = cli
         .pipe
         .as_deref()
         .map_or_else(default_pipe_name, pipe_path);
     let shutdown = matches!(cli.command, Command::Shutdown);
+    let waits_for = cli.command.waits_for();
     let action = cli.command.into_action()?;
     let invited = matches!(action, Action::WatchInvited(_));
 
-    let result = async {
-        match action {
-            Action::Call(request) => Client::connect(&pipe)
-                .await?
-                .call(request)
-                .await
-                .map(Outcome::Reply),
-            Action::Line { id, text } => Client::connect(&pipe)
-                .await?
-                .send_line(&id, &text)
-                .await
-                .map(|()| Outcome::Reply(Reply::Done)),
-            Action::ForgetFinished => Client::connect(&pipe)
-                .await?
-                .forget_finished()
-                .await
-                .map(Outcome::Forgot),
-            Action::Watch { id } => {
-                let watcher = Client::connect(&pipe).await?.watch(&id).await?;
-                mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
-            }
-            Action::WatchInvited(invite) => {
-                // An address nothing answers at takes half a minute to give up
-                // on, which is a long time to look at nothing.
-                eprintln!("connecting to {}", invite.addr);
-                let watcher = quic_connect(&invite).await?.watch(&invite.session).await?;
-                mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
-            }
-        }
-    }
-    .await;
+    let result = match waits_for {
+        Some((id, wait)) => perform_and_wait(action, &pipe, cli.json, &id, wait).await,
+        None => perform(action, &pipe, cli.json).await,
+    };
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
+        Ok(Outcome::Waited(verdict, session)) => {
+            // Printed whichever way it ended: where the session got to is the
+            // answer when it arrived and the explanation when it did not.
+            if cli.json {
+                let reply = Reply::Session { session: *session };
+                println!("{}", serde_json::to_string_pretty(&reply)?);
+            } else {
+                println!("{}", render::session_line(&session));
+            }
+            if verdict == Verdict::Unmoved {
+                eprintln!(
+                    "note: nothing about it changed in the {} seconds since",
+                    wait::GRACE.as_secs()
+                );
+            }
+            Ok(match verdict {
+                Verdict::Reached | Verdict::Unmoved => ExitCode::SUCCESS,
+                Verdict::Never => ExitCode::FAILURE,
+                Verdict::TimedOut | Verdict::NotYet => ExitCode::from(4),
+            })
+        }
         // Several requests behind it, so what `--json` prints is the reply the
         // last of them got, which is the reply they all got.
         Ok(Outcome::Forgot(_)) if cli.json => {

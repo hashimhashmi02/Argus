@@ -152,6 +152,8 @@ Two lessons from running real sessions, both learned the hard way in step 6:
 **Every manifest needs a way to say *working*.** A screen no rule matches is
 treated as *no new evidence*, so the status stays wherever it was. If a manifest
 can only recognise idle, a session that reaches idle stays idle while it is busy.
+`argus-cli wait` and `--wait` depend on this too: they notice work by the session
+leaving idle.
 For a shell, a lowest-priority catch-all is enough:
 
 ```json
