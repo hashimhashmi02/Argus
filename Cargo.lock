@@ -194,6 +194,9 @@ name = "argus-launcher"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "argus-control-server",
+ "argus-protocol",
+ "tokio",
 ]
 
 [[package]]

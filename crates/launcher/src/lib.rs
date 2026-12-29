@@ -12,6 +12,11 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use argus_control_server::Client;
+use argus_protocol::Request;
+use tokio::time::Instant;
 
 /// No console, and not tied to the console of whoever started it.
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -30,11 +35,28 @@ const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 /// from a job that does not permit it.
 const ERROR_ACCESS_DENIED: i32 = 5;
 
+/// How long a new engine gets to answer. Loading manifests and a state file
+/// takes a fraction of a second; a cold disk and a virus scanner take the rest.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long one attempt at asking may take, so that a pipe which accepts and
+/// then says nothing cannot use up the whole of [`START_TIMEOUT`] unseen.
+const ASK_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Whether an engine is serving `pipe`.
+///
+/// A reply, not just a connection: the pipe exists before the engine has read
+/// its state or opened its port, and it can still fail at either.
+pub async fn answers(pipe: &str) -> bool {
+    let ask = async { Client::connect(pipe).await?.call(Request::Agents).await };
+    matches!(tokio::time::timeout(ASK_TIMEOUT, ask).await, Ok(Ok(_)))
+}
+
 /// An engine that has been launched and has not yet answered.
 ///
 /// Held only until it does. After that the window has no claim on it: dropping
 /// this drops a handle, not the process.
-pub struct Starting {
+struct Starting {
     child: Child,
     log: PathBuf,
     /// How long the log was before this engine wrote to it. The file is shared
@@ -45,7 +67,7 @@ pub struct Starting {
 
 impl Starting {
     /// Why the engine stopped, if it has.
-    pub fn failure(&mut self) -> Option<String> {
+    fn failure(&mut self) -> Option<String> {
         let status = self.child.try_wait().ok().flatten()?;
         let mut said = Vec::new();
         if let Ok(mut log) = File::open(&self.log) {
@@ -117,6 +139,28 @@ impl EngineLauncher {
         Ok(Self { exe, manifests })
     }
 
+    /// Start the engine and wait until it answers.
+    ///
+    /// Waiting is what makes a failure visible. The engine is detached with its
+    /// output in a log file, so one that stopped at once -- a port in use, a
+    /// broken manifest -- otherwise looks exactly like nothing having happened.
+    pub async fn start_and_wait(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<()> {
+        let mut starting = self.start(pipe, quic)?;
+        let deadline = Instant::now() + START_TIMEOUT;
+        loop {
+            if answers(pipe).await {
+                return Ok(());
+            }
+            if let Some(reason) = starting.failure() {
+                anyhow::bail!(reason);
+            }
+            if Instant::now() >= deadline {
+                anyhow::bail!("the engine was started but has not answered in {START_TIMEOUT:?}");
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     /// Launch the engine, detached, so it outlives this window.
     ///
     /// This is the daemon/client split doing its job. The engine is started as
@@ -129,7 +173,7 @@ impl EngineLauncher {
     /// detached process has nowhere else to write.
     ///
     /// With `quic`, the engine also accepts invited watchers at that address.
-    pub fn start(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<Starting> {
+    fn start(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<Starting> {
         use anyhow::Context;
 
         if !self.exe.is_file() {

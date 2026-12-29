@@ -7,7 +7,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
-# Starts the engine as a process, so it depends on nothing of the engine's. A
-# client that links this does not link sessions, terminals or a registry.
+# Starts the engine as a process and asks it whether it is up, so it needs the
+# client and nothing of the engine's. Whatever links this does not link sessions,
+# terminals or a registry.
 [dependencies]
+argus-control-server = { path = "../control-server" }
+argus-protocol = { path = "../protocol" }
 anyhow.workspace = true
+tokio = { workspace = true, features = ["time"] }
