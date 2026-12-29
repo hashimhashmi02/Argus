@@ -19,9 +19,10 @@ pub const POLL: Duration = Duration::from_millis(200);
 ///
 /// The moment after Enter is pressed, a session looks exactly as it did before:
 /// still idle, or still asking. An agent takes a few hundred milliseconds to
-/// draw its first sign of work. Past this, a session that has not moved is not
-/// going to, and saying so is more use than waiting for it.
-pub const GRACE: Duration = Duration::from_secs(2);
+/// draw its first sign of work, and a quiet command can leave the question on
+/// screen for longer. Past this, waiting on is a guess, and saying that nothing
+/// changed is more use. The window holds "answer sent" for the same four seconds.
+pub const GRACE: Duration = Duration::from_secs(4);
 
 /// A status, as the command line spells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -80,6 +81,9 @@ impl Spell {
 pub enum Verdict {
     /// It is there.
     Reached,
+    /// It is there, but it was there before anything was typed and has not left
+    /// since. The work may have been too quick to see, or never have started.
+    Unmoved,
     /// It has finished, and finishing was not what was asked for. No amount of
     /// waiting brings a finished session to `idle`.
     Never,
@@ -115,11 +119,16 @@ impl Wait {
 
     /// Judge the session as it is `now`, after waiting for `waited`.
     pub fn judge(&self, now: &SessionInfo, waited: Duration) -> Verdict {
-        let unmoved = self.before == Some(Spell::of(now)) && waited < GRACE;
+        let unmoved = self.before == Some(Spell::of(now));
         // Before the clock, so a session that arrives on the last look counts,
         // and a timeout of zero is a way to ask "is it there yet?".
-        if self.until.contains(&now.status) && !unmoved {
-            return Verdict::Reached;
+        if self.until.contains(&now.status) {
+            if !unmoved {
+                return Verdict::Reached;
+            }
+            if waited >= GRACE {
+                return Verdict::Unmoved;
+            }
         }
         if now.status == Status::Done {
             return Verdict::Never;
@@ -203,7 +212,7 @@ mod tests {
         let before = session(Status::NeedsYou);
         let wait = Wait::new(vec![], None).after(&before);
         assert_eq!(wait.judge(&before, GRACE - SOON), Verdict::NotYet);
-        assert_eq!(wait.judge(&before, GRACE), Verdict::Reached);
+        assert_eq!(wait.judge(&before, GRACE), Verdict::Unmoved);
     }
 
     #[test]

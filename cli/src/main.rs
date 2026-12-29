@@ -611,8 +611,14 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             } else {
                 println!("{}", render::session_line(&session));
             }
+            if verdict == Verdict::Unmoved {
+                eprintln!(
+                    "note: nothing about it changed in the {} seconds since",
+                    wait::GRACE.as_secs()
+                );
+            }
             Ok(match verdict {
-                Verdict::Reached => ExitCode::SUCCESS,
+                Verdict::Reached | Verdict::Unmoved => ExitCode::SUCCESS,
                 Verdict::Never => ExitCode::FAILURE,
                 Verdict::TimedOut | Verdict::NotYet => ExitCode::from(4),
             })
