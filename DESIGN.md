@@ -331,6 +331,31 @@ matching any visible character expresses "anything else" without listing every
 command that could be running. The general lesson for manifest authors is in
 [manifests/README.md](manifests/README.md).
 
+### Waiting for a session
+
+`argus-cli wait` blocks until a session is idle, needs you or is done. It looks
+at the session five times a second over one connection. A push from the engine
+would be quicker and would also be a second kind of stream in the protocol, for a
+script that cannot tell 200ms from none.
+
+**Typing and then waiting is one command, because two cannot do it.** The moment
+after Enter a session looks exactly as it did before: still idle, or still asking.
+`send` followed by `wait` comes back at once, before anything has run. So `--wait`
+looks at the session *before* typing and remembers which spell of which status it
+was in, by `status` and `since_ms` together. That spell does not count as an
+answer. Going idle again does, because it began later.
+
+Some keystrokes change nothing: a blank line, an approval that did not take, or
+work so quick that no status was ever recorded for it. After four seconds in the
+same spell the wait gives up on seeing a change and says so. The window allows an
+answer the same four seconds before it shows the prompt again.
+
+**The first tests for this passed for the wrong reason.** They used a shell with
+no `working` rule, so it never left idle, and a command that took as long as the
+grace period. Then, with the rule added, typing alone moved a shell out of idle and
+the race was gone. The test that guards it answers a question, and was checked by
+setting the grace period to zero and watching it fail.
+
 ### Why a named pipe
 
 Named pipes are the native Windows IPC primitive and they carry an ACL, so
@@ -1012,6 +1037,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 19 | `argus-cli watch` takes an invite, so a person can use one | **done** |
 | 20 | `forget`: a finished session leaves the list when somebody says so | **done** |
 | 21 | The window starts the engine with remote watching on, and says why when a start fails | **done** |
+| 22 | `wait`, and `--wait` on `send`, `approve` and `deny`, so a script can follow an agent | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
