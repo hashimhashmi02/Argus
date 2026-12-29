@@ -62,6 +62,13 @@ fn shell_agent() -> Agent {
               "region": {{ "last_lines": 3 }}
             }},
             {{
+              "name": "question",
+              "status": "needs_you",
+              "pattern": "\\(y/n\\)\\s*$",
+              "priority": 10,
+              "region": {{ "last_lines": 1 }}
+            }},
+            {{
               "name": "busy",
               "status": "working",
               "pattern": "\\S",
@@ -178,6 +185,12 @@ async fn poll(pipe: &str, args: &[&str], what: &str, predicate: impl Fn(&str) ->
 const SLOW: &str = "ping -n 4 127.0.0.1 >nul & echo all-finished";
 #[cfg(unix)]
 const SLOW: &str = "sleep 3; echo all-finished";
+
+/// A command that asks something, and once answered does what [`SLOW`] does.
+#[cfg(windows)]
+const ASKS: &str = "set /p x=go (y/n)& echo on-it& ping -n 4 127.0.0.1 >nul& echo all-finished";
+#[cfg(unix)]
+const ASKS: &str = "printf 'go (y/n)'; read x; echo on-it; sleep 3; echo all-finished";
 
 /// `spawn` prints `<id>  <agent>  <status> ...`; the id is the first word.
 async fn spawn(pipe: &str) -> String {
@@ -547,8 +560,6 @@ async fn send_and_wait_comes_back_when_the_work_is_done_not_before() {
     let id = spawn(pipe).await;
     cli(pipe, &["wait", &id, "--timeout", "20"]).await;
 
-    // The session is idle when this is typed, and for a moment after. Coming
-    // back on that would be coming back before anything had run.
     let sent = cli(pipe, &["send", &id, "--wait", "--timeout", "20", SLOW]).await;
     assert!(sent.status.success(), "{}", stderr(&sent));
     assert!(stdout(&sent).contains("idle"), "{}", stdout(&sent));
@@ -570,6 +581,29 @@ async fn send_and_wait_comes_back_when_the_work_is_done_not_before() {
     // A limit on a wait nobody asked for is a mistake worth pointing out.
     let no_wait = cli(pipe, &["send", &id, "--timeout", "1", "echo"]).await;
     assert_eq!(no_wait.status.code(), Some(2));
+    cli(pipe, &["kill", &id]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn approve_and_wait_does_not_take_the_old_question_for_a_new_one() {
+    let engine = start("cli-approve-wait");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+    cli(pipe, &["wait", &id, "--timeout", "20"]).await;
+
+    let asked = cli(pipe, &["send", &id, "--wait", "--timeout", "20", ASKS]).await;
+    assert!(stdout(&asked).contains("NEEDS YOU"), "{}", stdout(&asked));
+
+    // The question is still on the screen in the instant after it is answered.
+    // Taken at face value, that reads as the agent needing somebody again.
+    let approved = cli(pipe, &["approve", &id, "--wait", "--timeout", "20"]).await;
+    assert!(approved.status.success(), "{}", stderr(&approved));
+    assert!(stdout(&approved).contains("idle"), "{}", stdout(&approved));
+    let screen = stdout(&cli(pipe, &["screen", &id]).await);
+    assert!(
+        screen.lines().any(|line| line.trim() == "all-finished"),
+        "came back too early:\n{screen}"
+    );
     cli(pipe, &["kill", &id]).await;
 }
 
