@@ -145,6 +145,7 @@ dependencies = [
  "anyhow",
  "argus-control-server",
  "argus-engine",
+ "argus-launcher",
  "argus-manifest",
  "argus-protocol",
  "clap",
@@ -199,6 +200,7 @@ dependencies = [
  "argus-protocol",
  "libc",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

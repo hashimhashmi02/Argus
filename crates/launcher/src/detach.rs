@@ -9,8 +9,11 @@ pub use platform::spawn;
 #[cfg(windows)]
 mod platform {
     use std::io;
+    use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
     use std::process::{Child, Command};
+
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 
     /// No console, and not tied to the console of whoever started it.
     const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -30,8 +33,38 @@ mod platform {
     /// away from a job that does not permit it.
     const ERROR_ACCESS_DENIED: i32 = 5;
 
+    /// Stop children from inheriting this process's own input and output.
+    ///
+    /// Giving a child other handles for its three streams is not enough. Windows
+    /// has one switch for a whole `CreateProcess` call, "inherit handles", and the
+    /// standard library has to turn it on to pass those three. Every other
+    /// inheritable handle goes along, and the ones a shell gave this process are
+    /// inheritable. So in `$x = argus-cli start` the engine would hold the far end
+    /// of the pipe the shell is reading, and the shell would wait for the engine to
+    /// exit: hours, or days.
+    ///
+    /// Harmless to anything else this process starts. A child meant to share its
+    /// streams is given duplicates made for the purpose.
+    fn keep_own_output() {
+        for handle in [
+            io::stdin().as_raw_handle(),
+            io::stdout().as_raw_handle(),
+            io::stderr().as_raw_handle(),
+        ] {
+            // A window has none of them, which is not a failure, and there is
+            // nothing to be done about any other.
+            if !handle.is_null() {
+                // SAFETY: changes one flag on a handle this process owns and does
+                // not close it.
+                unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+            }
+        }
+    }
+
     /// Start `command` detached.
     pub fn spawn(command: &mut Command) -> io::Result<Child> {
+        keep_own_output();
+
         // A job that does not permit breakaway refuses the whole CreateProcess
         // call with access-denied, so in that case start the engine anyway, inside
         // the job -- it works, it just will not outlive whatever owns the job.

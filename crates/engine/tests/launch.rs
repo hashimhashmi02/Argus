@@ -27,9 +27,13 @@ impl Scratch {
     }
 
     fn launcher(&self) -> EngineLauncher {
-        let manifests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../manifests");
-        EngineLauncher::scratch(env!("CARGO_BIN_EXE_argus-engine"), manifests, &self.0)
+        launcher_in(&self.0)
     }
+}
+
+fn launcher_in(dir: &Path) -> EngineLauncher {
+    let manifests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../manifests");
+    EngineLauncher::scratch(env!("CARGO_BIN_EXE_argus-engine"), manifests, dir)
 }
 
 impl Drop for Scratch {
@@ -83,6 +87,54 @@ async fn a_start_that_fails_says_why_and_blames_the_right_engine() {
         "the reason should be in it: {error}"
     );
     assert!(!error.contains("last week"), "{error}");
+}
+
+/// `$x = argus-cli start` reads until the pipe closes, and an engine that inherited
+/// the pipe holds it open for as long as it runs. Found by a script that waited 135
+/// seconds, and would have waited for days.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caller_reading_the_output_is_not_left_waiting_for_the_engine() {
+    let scratch = Scratch::new("inherit");
+    let pipe = unique_pipe_name("launch-inherit");
+
+    // The launch has to come from a process whose output is captured, so this test
+    // runs its own executable again, asking for the helper below.
+    let mut caller = std::process::Command::new(std::env::current_exe().unwrap());
+    caller
+        .args(["--ignored", "--exact", "helper_launch_an_engine_and_exit"])
+        .env("LAUNCH_TEST_PIPE", &pipe)
+        .env("LAUNCH_TEST_DIR", &scratch.0);
+    let reading = tokio::task::spawn_blocking(move || caller.output());
+    let read = tokio::time::timeout(std::time::Duration::from_secs(15), reading).await;
+
+    // Before judging, or a failure would leave the engine and the reader behind.
+    assert!(
+        answers(&pipe).await,
+        "the engine should have outlived its launcher"
+    );
+    stop(&pipe).await;
+    let output = read
+        .expect("still reading after the launcher exited")
+        .unwrap()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// Not a test: the process [`a_caller_reading_the_output_is_not_left_waiting_for_the_engine`]
+/// captures the output of.
+#[tokio::test]
+#[ignore = "run by another test, as a process of its own"]
+async fn helper_launch_an_engine_and_exit() {
+    let (Ok(pipe), Some(dir)) = (
+        std::env::var("LAUNCH_TEST_PIPE"),
+        std::env::var_os("LAUNCH_TEST_DIR"),
+    ) else {
+        return;
+    };
+    launcher_in(Path::new(&dir))
+        .start_and_wait(&pipe, None)
+        .await
+        .unwrap();
 }
 
 /// Without a session of its own the engine would get a SIGHUP when the terminal
