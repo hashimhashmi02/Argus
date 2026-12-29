@@ -75,6 +75,7 @@ downward — nothing low-level knows about anything above it.
 | `crates/registry` | The set of known sessions + persistence to disk. |
 | `crates/protocol` | Shared RPC request/response types. Zero I/O — types only. |
 | `crates/control-server` | Named pipe server exposing the protocol. The whole external API of the daemon. |
+| `crates/launcher` | Starts the engine as a process that outlives whoever started it. Used by the window and the CLI. |
 | `crates/engine` | The daemon binary that wires the above together. |
 | `cli/` | A small client for driving the engine by hand. |
 | `manifests/` | The actual agent JSON files. |
@@ -713,6 +714,22 @@ answers a request, and if the process ends first, shows the error it printed. A
 connection is not enough: the pipe exists before the state file is read and the
 port is opened, and either can still fail.
 
+**It must let go of its caller's output.** `argus-cli start` uses the same launcher,
+and the first script to capture its output hung for 135 seconds, until somebody
+stopped the engine. Windows inherits handles per process, not one by one: to hand a
+child its three streams, every other inheritable handle goes along, and the pipe a
+shell gave the CLI is inheritable. The engine held the far end of a pipe the shell was
+reading. The launcher now marks its own streams as not inheritable first. A window has
+no such streams, which is why starting the engine from one never showed it.
+
+On Linux and macOS a new session, from `setsid`, does what the Windows flags do. The
+engine then has no terminal, so closing one sends it nothing.
+
+**Stopping has to be finished before starting again.** The engine answers `shutdown`
+and exits about 300ms later, so that the answer can be delivered. `argus-cli shutdown`
+used to return on the answer, and a `start` straight after found the old engine still
+talking and left it alone, to exit a moment later. It now waits until nothing answers.
+
 ### Installing
 
 A release is **one zip**, built by `scripts/package.ps1` and published by the
@@ -1038,6 +1055,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 20 | `forget`: a finished session leaves the list when somebody says so | **done** |
 | 21 | The window starts the engine with remote watching on, and says why when a start fails | **done** |
 | 22 | `wait`, and `--wait` on `send`, `approve` and `deny`, so a script can follow an agent | **done** |
+| 23 | `argus-cli start`: the engine in the background without a window, from one shared launcher | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
