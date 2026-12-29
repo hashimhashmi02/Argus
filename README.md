@@ -226,6 +226,8 @@ ids accepted by any unique prefix:
 |---|---|
 | `screen <id>` | Show the session's screen exactly as you would see it |
 | `send <id> <text...>` | Type into it and press Enter (`--no-enter`, or `--key escape` to send a key) |
+| `approve <id>` / `deny <id>` | Answer the prompt it is waiting on, with that agent's own key |
+| `wait <id>` | Block until it stops working, then say where: idle, needing you or done. See [scripts](#from-a-script) |
 | `resize <id> <cols> <rows>` | Change its terminal size |
 | `watch <id>` | Mirror its terminal here, live and in colour, read-only, until it ends or Ctrl+C. Also takes an [invite](#watching-from-another-machine) |
 | `kill <id>` | Stop it |
@@ -233,6 +235,30 @@ ids accepted by any unique prefix:
 | `forget <id>` | Take a finished or lost session off the list. `--finished` takes every finished one |
 | `shutdown` | Stop every session, then the engine. They are recorded as finished, not lost |
 | `invite <id>` | Mint a token letting one person watch that session from another machine |
+
+### From a script
+
+`wait` blocks until a session stops working and prints where it stopped, and
+`--wait` on `send`, `approve` and `deny` does the same once the keys are in:
+
+```powershell
+argus-cli wait 3f --timeout 60
+```
+
+```powershell
+argus-cli send 3f --wait "run the tests and fix what fails"
+```
+
+Use `--wait` rather than a separate `wait` straight after. For a moment after the
+keys arrive the session still looks idle, and `wait` on its own would come back on
+that. If nothing about the session changes for four seconds, `--wait` returns and
+says so.
+
+`--for needs-you` waits for one status only, and can be repeated. Exit codes: 0 when
+it gets there, 4 when `--timeout` runs out, 1 if the session finishes first.
+
+An agent is only seen to be working if its [manifest](manifests/README.md) has a
+rule for it. The two that ship do.
 
 ### Worktrees
 
@@ -297,8 +323,8 @@ accept invites only from people you trust. See
 [DESIGN.md](DESIGN.md#attaching-from-another-machine).
 
 Add `--json` to any command for the engine's raw reply. Exit codes are 0 for
-success, 1 if the engine refused, 2 for bad usage, and 3 if no engine is
-running or an invited watch could not reach one.
+success, 1 if the engine refused, 2 for bad usage, 3 if no engine is running or an
+invited watch could not reach one, and 4 if a wait ran out of time.
 
 The engine remembers its sessions in `%LOCALAPPDATA%\Argus\state.json`, so the
 list is still there after a restart. The sessions themselves stop with the
