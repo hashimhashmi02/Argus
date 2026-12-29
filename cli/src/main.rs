@@ -20,19 +20,24 @@
 //! | 1 | the engine refused the request, or the call failed |
 //! | 2 | bad command line (from `clap`) |
 //! | 3 | the engine is not running, or an invited watch could not reach it |
+//! | 4 | `wait` ran out of time |
 
 use std::io::Write as _;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use argus_control_server::{
     Client, ClientError, Forgotten, Invite, InviteError, Watcher, default_pipe_name, pipe_path,
     quic_connect,
 };
-use argus_protocol::{Reply, Request, WatchEvent};
+use argus_protocol::{ErrorCode, Reply, Request, RpcError, SessionInfo, WatchEvent};
 use clap::{Parser, Subcommand};
 
 mod render;
+mod wait;
+
+use wait::{POLL, Until, Verdict, Wait};
 
 #[derive(Parser)]
 #[command(
@@ -145,6 +150,25 @@ enum Command {
         target: Target,
     },
 
+    /// Wait until a session stops working, then say where it stopped.
+    ///
+    /// Idle, needing you and done all count as stopped. For scripts: start an
+    /// agent, wait, and act on the line this prints. Exits 4 if the time runs
+    /// out, and 1 if the session finishes when something else was asked for.
+    Wait {
+        /// Session id, or any prefix naming exactly one session.
+        id: String,
+
+        /// Wait for this status and no other. Repeat it to accept several.
+        #[arg(long = "for", value_name = "STATUS")]
+        until: Vec<Until>,
+
+        /// Give up after this many seconds. Without it, waits as long as it
+        /// takes.
+        #[arg(long, value_name = "SECONDS")]
+        timeout: Option<u64>,
+    },
+
     /// Stop a session. Killing one that has already finished succeeds.
     Kill { id: String },
 
@@ -255,6 +279,8 @@ enum Action {
     Line { id: String, text: String },
     /// Forget every session that has finished.
     ForgetFinished,
+    /// Look at a session until it gets where it is wanted.
+    Wait { id: String, wait: Wait },
     /// Follow a session's terminal until it ends.
     Watch { id: String },
     /// The same, for a session on the machine an invite names.
@@ -265,6 +291,8 @@ enum Action {
 enum Outcome {
     Reply(Reply),
     Forgot(Forgotten),
+    /// How a wait ended, and the session as it was then.
+    Waited(Verdict, Box<SessionInfo>),
     /// A watch, already written out as it arrived.
     Streamed,
 }
@@ -334,6 +362,12 @@ impl Command {
                 cols: size.map(|(c, _)| c),
                 rows: size.map(|(_, r)| r),
             },
+            Command::Wait { id, until, timeout } => {
+                return Ok(Action::Wait {
+                    id,
+                    wait: Wait::new(until, timeout.map(Duration::from_secs)),
+                });
+            }
             Command::Watch { target } => {
                 return Ok(match target {
                     Target::Local(id) => Action::Watch { id },
@@ -386,6 +420,41 @@ async fn mirror(mut watcher: Watcher, json: bool) -> Result<(), ClientError> {
         let _ = out.flush();
     }
     result
+}
+
+/// Look at `id` until `wait` is satisfied, or never will be.
+async fn wait_for(
+    client: &mut Client,
+    id: &str,
+    wait: &Wait,
+) -> Result<(Verdict, SessionInfo), ClientError> {
+    let started = Instant::now();
+    loop {
+        let session = look_at(client, id).await?;
+        let verdict = wait.judge(&session, started.elapsed());
+        if verdict != Verdict::NotYet {
+            return Ok((verdict, session));
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// One session, by id or prefix.
+///
+/// Asked for by its screen, because that is the call that names one session.
+/// `list` would leave matching the prefix, and saying when it is ambiguous, to be
+/// done here a second time.
+async fn look_at(client: &mut Client, id: &str) -> Result<SessionInfo, ClientError> {
+    match client
+        .call(Request::ReadScreen { id: id.to_string() })
+        .await?
+    {
+        Reply::Screen { screen } => Ok(screen.session),
+        other => Err(ClientError::Rpc(RpcError::new(
+            ErrorCode::Internal,
+            format!("the engine answered `read_screen` with {other:?}"),
+        ))),
+    }
 }
 
 fn print_reply(reply: Reply) {
@@ -446,6 +515,11 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 .forget_finished()
                 .await
                 .map(Outcome::Forgot),
+            Action::Wait { id, wait } => {
+                let mut client = Client::connect(&pipe).await?;
+                let (verdict, session) = wait_for(&mut client, &id, &wait).await?;
+                Ok(Outcome::Waited(verdict, Box::new(session)))
+            }
             Action::Watch { id } => {
                 let watcher = Client::connect(&pipe).await?.watch(&id).await?;
                 mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
@@ -463,6 +537,21 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
+        Ok(Outcome::Waited(verdict, session)) => {
+            // Printed whichever way it ended: where the session got to is the
+            // answer when it arrived and the explanation when it did not.
+            if cli.json {
+                let reply = Reply::Session { session: *session };
+                println!("{}", serde_json::to_string_pretty(&reply)?);
+            } else {
+                println!("{}", render::session_line(&session));
+            }
+            Ok(match verdict {
+                Verdict::Reached => ExitCode::SUCCESS,
+                Verdict::Never => ExitCode::FAILURE,
+                Verdict::TimedOut | Verdict::NotYet => ExitCode::from(4),
+            })
+        }
         // Several requests behind it, so what `--json` prints is the reply the
         // last of them got, which is the reply they all got.
         Ok(Outcome::Forgot(_)) if cli.json => {
