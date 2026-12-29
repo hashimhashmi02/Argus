@@ -27,13 +27,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The version is read on every build and compared only on a tag. When the
+      # whole step ran only on tags, the first thing to try it was a release.
       - name: Check the tag matches the version
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if ("v$version" -ne "${{ github.ref_name }}") {
-            throw "tag ${{ github.ref_name }} does not match the workspace version $version in Cargo.toml"
+          if (-not $version) { throw "no version found in Cargo.toml" }
+          Write-Host "building $version"
+          if ($env:TAG -and $env:TAG -ne "v$version") {
+            throw "tag $env:TAG does not match the workspace version $version in Cargo.toml"
           }
 
       - uses: actions/setup-node@v4
