@@ -15,6 +15,14 @@ use clap::ValueEnum;
 /// connection that is already open.
 pub const POLL: Duration = Duration::from_millis(200);
 
+/// How long an answer or a line of text gets to have an effect.
+///
+/// The moment after Enter is pressed, a session looks exactly as it did before:
+/// still idle, or still asking. An agent takes a few hundred milliseconds to
+/// draw its first sign of work. Past this, a session that has not moved is not
+/// going to, and saying so is more use than waiting for it.
+pub const GRACE: Duration = Duration::from_secs(2);
+
 /// A status, as the command line spells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Until {
@@ -43,6 +51,28 @@ pub struct Wait {
     /// How long to go on for. `None` means as long as it takes, which for an
     /// agent can honestly be hours.
     timeout: Option<Duration>,
+    /// What the session was doing before it was typed at, if it was.
+    before: Option<Spell>,
+}
+
+/// One unbroken stretch of one status.
+///
+/// The start time is what makes it more than a status. `idle`, a burst of work,
+/// then `idle` again is two spells, and a wait that only looked at the status
+/// would take the second for the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Spell {
+    status: Status,
+    since_ms: u64,
+}
+
+impl Spell {
+    fn of(session: &SessionInfo) -> Self {
+        Self {
+            status: session.status,
+            since_ms: session.since_ms,
+        }
+    }
 }
 
 /// What to do after looking at the session once.
@@ -68,14 +98,27 @@ impl Wait {
         } else {
             until.into_iter().map(Status::from).collect()
         };
-        Self { until, timeout }
+        Self {
+            until,
+            timeout,
+            before: None,
+        }
+    }
+
+    /// The same wait, for something done to a session that looked like `before`.
+    ///
+    /// The status it already had does not count until [`GRACE`] has gone by.
+    pub fn after(mut self, before: &SessionInfo) -> Self {
+        self.before = Some(Spell::of(before));
+        self
     }
 
     /// Judge the session as it is `now`, after waiting for `waited`.
     pub fn judge(&self, now: &SessionInfo, waited: Duration) -> Verdict {
+        let unmoved = self.before == Some(Spell::of(now)) && waited < GRACE;
         // Before the clock, so a session that arrives on the last look counts,
         // and a timeout of zero is a way to ask "is it there yet?".
-        if self.until.contains(&now.status) {
+        if self.until.contains(&now.status) && !unmoved {
             return Verdict::Reached;
         }
         if now.status == Status::Done {
@@ -137,6 +180,30 @@ mod tests {
         // there until somebody noticed.
         let wait = Wait::new(vec![Until::Idle], None);
         assert_eq!(wait.judge(&session(Status::Done), SOON), Verdict::Never);
+    }
+
+    #[test]
+    fn the_status_from_before_does_not_count_at_first() {
+        let before = session(Status::Idle);
+        let wait = Wait::new(vec![], None).after(&before);
+        assert_eq!(wait.judge(&before, SOON), Verdict::NotYet);
+        assert_eq!(wait.judge(&session(Status::Working), SOON), Verdict::NotYet);
+
+        // Idle again, and since later: it worked and came back.
+        let again = SessionInfo {
+            since_ms: before.since_ms + 900,
+            ..before.clone()
+        };
+        assert_eq!(wait.judge(&again, SOON), Verdict::Reached);
+    }
+
+    #[test]
+    fn a_session_nothing_happened_to_is_reported_after_a_moment() {
+        // A blank line at a prompt, or an approval that did not take.
+        let before = session(Status::NeedsYou);
+        let wait = Wait::new(vec![], None).after(&before);
+        assert_eq!(wait.judge(&before, GRACE - SOON), Verdict::NotYet);
+        assert_eq!(wait.judge(&before, GRACE), Verdict::Reached);
     }
 
     #[test]

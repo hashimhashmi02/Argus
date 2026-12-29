@@ -113,6 +113,9 @@ enum Command {
         /// Do not press Enter after the text.
         #[arg(long, conflicts_with = "key")]
         no_enter: bool,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// Approve whatever a session is asking, with that agent's own approve key.
@@ -122,12 +125,18 @@ enum Command {
     Approve {
         /// Session id, or any prefix naming exactly one session.
         id: String,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// Decline whatever a session is asking, with that agent's own deny key.
     Deny {
         /// Session id, or any prefix naming exactly one session.
         id: String,
+
+        #[command(flatten)]
+        then: Then,
     },
 
     /// List the agents this engine can spawn.
@@ -226,6 +235,22 @@ enum Command {
     },
 }
 
+/// For the commands that type at a session: what to do afterwards.
+#[derive(clap::Args)]
+struct Then {
+    /// Then wait until the session stops working, and say where it stopped.
+    ///
+    /// Not the same as running `wait` next. Just after the keys arrive the
+    /// session still looks as it did before them, and a separate `wait` would
+    /// take that for the answer.
+    #[arg(long)]
+    wait: bool,
+
+    /// With `--wait`, give up after this many seconds and exit 4.
+    #[arg(long, value_name = "SECONDS", requires = "wait")]
+    timeout: Option<u64>,
+}
+
 /// What `watch` can be pointed at.
 #[derive(Clone)]
 enum Target {
@@ -298,6 +323,21 @@ enum Outcome {
 }
 
 impl Command {
+    /// The session to wait for once the command is done, if it asks for that.
+    fn waits_for(&self) -> Option<(String, Wait)> {
+        match self {
+            Command::Send { id, then, .. }
+            | Command::Approve { id, then }
+            | Command::Deny { id, then }
+                if then.wait =>
+            {
+                let timeout = then.timeout.map(Duration::from_secs);
+                Some((id.clone(), Wait::new(vec![], timeout)))
+            }
+            _ => None,
+        }
+    }
+
     fn into_action(self) -> Result<Action> {
         Ok(Action::Call(match self {
             Command::List => Request::List,
@@ -329,6 +369,7 @@ impl Command {
                 text,
                 key: None,
                 no_enter: false,
+                then: _,
             } => {
                 return Ok(Action::Line {
                     id,
@@ -340,6 +381,7 @@ impl Command {
                 text,
                 key,
                 no_enter: _,
+                then: _,
             } => {
                 let text = match key {
                     // Every key name resolves to ASCII, so this cannot fail for a
@@ -351,8 +393,8 @@ impl Command {
                 };
                 Request::SendText { id, text }
             }
-            Command::Approve { id } => Request::Respond { id, approve: true },
-            Command::Deny { id } => Request::Respond { id, approve: false },
+            Command::Approve { id, .. } => Request::Respond { id, approve: true },
+            Command::Deny { id, .. } => Request::Respond { id, approve: false },
             Command::Resize { id, cols, rows } => Request::Resize { id, cols, rows },
             Command::Kill { id } => Request::Kill { id },
             Command::Forget { id: Some(id), .. } => Request::Forget { id },
@@ -526,16 +568,37 @@ async fn perform(action: Action, pipe: &str, json: bool) -> Result<Outcome, Clie
     }
 }
 
+/// Carry out an action on `id`, then wait for it to have run its course.
+async fn perform_and_wait(
+    action: Action,
+    pipe: &str,
+    json: bool,
+    id: &str,
+    wait: Wait,
+) -> Result<Outcome, ClientError> {
+    let mut client = Client::connect(pipe).await?;
+    // Looked at first. Afterwards there is no telling an idle session that has
+    // not started yet from one that has already finished.
+    let before = look_at(&mut client, id).await?;
+    perform(action, pipe, json).await?;
+    let (verdict, session) = wait_for(&mut client, id, &wait.after(&before)).await?;
+    Ok(Outcome::Waited(verdict, Box::new(session)))
+}
+
 async fn run(cli: Cli) -> Result<ExitCode> {
     let pipe = cli
         .pipe
         .as_deref()
         .map_or_else(default_pipe_name, pipe_path);
     let shutdown = matches!(cli.command, Command::Shutdown);
+    let waits_for = cli.command.waits_for();
     let action = cli.command.into_action()?;
     let invited = matches!(action, Action::WatchInvited(_));
 
-    let result = perform(action, &pipe, cli.json).await;
+    let result = match waits_for {
+        Some((id, wait)) => perform_and_wait(action, &pipe, cli.json, &id, wait).await,
+        None => perform(action, &pipe, cli.json).await,
+    };
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
