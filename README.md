@@ -224,6 +224,7 @@ ids accepted by any unique prefix:
 
 | Command | Does |
 |---|---|
+| `start` | Start the engine in the background, where it outlives this terminal. `--quic <addr>` turns [remote watching](#watching-from-another-machine) on |
 | `screen <id>` | Show the session's screen exactly as you would see it |
 | `send <id> <text...>` | Type into it and press Enter (`--no-enter`, or `--key escape` to send a key) |
 | `approve <id>` / `deny <id>` | Answer the prompt it is waiting on, with that agent's own key |
@@ -237,6 +238,13 @@ ids accepted by any unique prefix:
 | `invite <id>` | Mint a token letting one person watch that session from another machine |
 
 ### From a script
+
+`start` runs the engine in the background and returns once it answers. If there is
+one already it says so and leaves it alone, so a script can always begin with it:
+
+```powershell
+argus-cli start
+```
 
 `wait` blocks until a session stops working and prints where it stopped, and
 `--wait` on `send`, `approve` and `deny` does the same once the keys are in:
@@ -294,7 +302,7 @@ running. In the window, press `S` instead of `s` to start it with this on. Or
 start it yourself, with an address to listen on:
 
 ```powershell
-argus-engine --quic 0.0.0.0:4433
+argus-cli start --quic 0.0.0.0:4433
 ```
 
 Mint a token with `s` in the window, or:
