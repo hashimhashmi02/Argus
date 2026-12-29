@@ -489,6 +489,43 @@ fn print_reply(reply: Reply) {
     }
 }
 
+/// Carry out one action.
+async fn perform(action: Action, pipe: &str, json: bool) -> Result<Outcome, ClientError> {
+    match action {
+        Action::Call(request) => Client::connect(pipe)
+            .await?
+            .call(request)
+            .await
+            .map(Outcome::Reply),
+        Action::Line { id, text } => Client::connect(pipe)
+            .await?
+            .send_line(&id, &text)
+            .await
+            .map(|()| Outcome::Reply(Reply::Done)),
+        Action::ForgetFinished => Client::connect(pipe)
+            .await?
+            .forget_finished()
+            .await
+            .map(Outcome::Forgot),
+        Action::Wait { id, wait } => {
+            let mut client = Client::connect(pipe).await?;
+            let (verdict, session) = wait_for(&mut client, &id, &wait).await?;
+            Ok(Outcome::Waited(verdict, Box::new(session)))
+        }
+        Action::Watch { id } => {
+            let watcher = Client::connect(pipe).await?.watch(&id).await?;
+            mirror(watcher, json).await.map(|()| Outcome::Streamed)
+        }
+        Action::WatchInvited(invite) => {
+            // An address nothing answers at takes half a minute to give up
+            // on, which is a long time to look at nothing.
+            eprintln!("connecting to {}", invite.addr);
+            let watcher = quic_connect(&invite).await?.watch(&invite.session).await?;
+            mirror(watcher, json).await.map(|()| Outcome::Streamed)
+        }
+    }
+}
+
 async fn run(cli: Cli) -> Result<ExitCode> {
     let pipe = cli
         .pipe
@@ -498,42 +535,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     let action = cli.command.into_action()?;
     let invited = matches!(action, Action::WatchInvited(_));
 
-    let result = async {
-        match action {
-            Action::Call(request) => Client::connect(&pipe)
-                .await?
-                .call(request)
-                .await
-                .map(Outcome::Reply),
-            Action::Line { id, text } => Client::connect(&pipe)
-                .await?
-                .send_line(&id, &text)
-                .await
-                .map(|()| Outcome::Reply(Reply::Done)),
-            Action::ForgetFinished => Client::connect(&pipe)
-                .await?
-                .forget_finished()
-                .await
-                .map(Outcome::Forgot),
-            Action::Wait { id, wait } => {
-                let mut client = Client::connect(&pipe).await?;
-                let (verdict, session) = wait_for(&mut client, &id, &wait).await?;
-                Ok(Outcome::Waited(verdict, Box::new(session)))
-            }
-            Action::Watch { id } => {
-                let watcher = Client::connect(&pipe).await?.watch(&id).await?;
-                mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
-            }
-            Action::WatchInvited(invite) => {
-                // An address nothing answers at takes half a minute to give up
-                // on, which is a long time to look at nothing.
-                eprintln!("connecting to {}", invite.addr);
-                let watcher = quic_connect(&invite).await?.watch(&invite.session).await?;
-                mirror(watcher, cli.json).await.map(|()| Outcome::Streamed)
-            }
-        }
-    }
-    .await;
+    let result = perform(action, &pipe, cli.json).await;
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
