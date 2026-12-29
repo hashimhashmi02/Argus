@@ -701,7 +701,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         }
         Err(ClientError::NotRunning(pipe)) => {
             eprintln!("error: the Argus engine is not running (nothing listening on {pipe})");
-            eprintln!("hint: start it with `argus-engine`");
+            eprintln!("hint: start it with `argus-cli start`");
             Ok(ExitCode::from(3))
         }
         Err(ClientError::Rpc(error)) => {
