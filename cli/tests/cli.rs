@@ -44,6 +44,9 @@ fn test_shell() -> (PathBuf, Vec<String>, &'static str) {
     )
 }
 
+/// Idle at a prompt and working at anything else, as the shipped shell is. The
+/// second half matters: with no rule for it, a session is never seen to leave
+/// idle, and there is nothing for a wait to notice.
 fn shell_agent() -> Agent {
     let shell = test_shell();
     let json = format!(
@@ -57,6 +60,12 @@ fn shell_agent() -> Agent {
               "status": "idle",
               "pattern": {pattern},
               "region": {{ "last_lines": 3 }}
+            }},
+            {{
+              "name": "busy",
+              "status": "working",
+              "pattern": "\\S",
+              "priority": -10
             }}
           ]
         }}"#,
@@ -163,6 +172,12 @@ async fn poll(pipe: &str, args: &[&str], what: &str, predicate: impl Fn(&str) ->
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
+
+/// A command that is busy for three seconds, then prints `all-finished`.
+#[cfg(windows)]
+const SLOW: &str = "ping -n 4 127.0.0.1 >nul & echo all-finished";
+#[cfg(unix)]
+const SLOW: &str = "sleep 3; echo all-finished";
 
 /// `spawn` prints `<id>  <agent>  <status> ...`; the id is the first word.
 async fn spawn(pipe: &str) -> String {
@@ -523,6 +538,39 @@ async fn wait_returns_once_the_session_stops_and_says_where() {
         "{}",
         stderr(&unknown)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn send_and_wait_comes_back_when_the_work_is_done_not_before() {
+    let engine = start("cli-send-wait");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+    cli(pipe, &["wait", &id, "--timeout", "20"]).await;
+
+    // The session is idle when this is typed, and for a moment after. Coming
+    // back on that would be coming back before anything had run.
+    let sent = cli(pipe, &["send", &id, "--wait", "--timeout", "20", SLOW]).await;
+    assert!(sent.status.success(), "{}", stderr(&sent));
+    assert!(stdout(&sent).contains("idle"), "{}", stdout(&sent));
+    let screen = stdout(&cli(pipe, &["screen", &id]).await);
+    assert!(
+        screen.lines().any(|line| line.trim() == "all-finished"),
+        "came back too early:\n{screen}"
+    );
+
+    // Time is up while it is still at it.
+    let cut_short = cli(pipe, &["send", &id, "--wait", "--timeout", "1", SLOW]).await;
+    assert_eq!(cut_short.status.code(), Some(4));
+    assert!(
+        stdout(&cut_short).contains("working"),
+        "{}",
+        stdout(&cut_short)
+    );
+
+    // A limit on a wait nobody asked for is a mistake worth pointing out.
+    let no_wait = cli(pipe, &["send", &id, "--timeout", "1", "echo"]).await;
+    assert_eq!(no_wait.status.code(), Some(2));
+    cli(pipe, &["kill", &id]).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
