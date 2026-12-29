@@ -24,7 +24,7 @@ use tauri::State;
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
-use crate::engine::EngineLauncher;
+use argus_launcher::EngineLauncher;
 
 /// Where the engine is listening.
 pub struct Pipe(pub String);

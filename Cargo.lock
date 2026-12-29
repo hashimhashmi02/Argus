@@ -127,6 +127,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "argus-control-server",
+ "argus-launcher",
  "argus-manifest",
  "argus-protocol",
  "serde",
@@ -186,6 +187,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "argus-launcher"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]

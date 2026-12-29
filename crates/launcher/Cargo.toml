@@ -1,0 +1,13 @@
+[package]
+name = "argus-launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# Starts the engine as a process, so it depends on nothing of the engine's. A
+# client that links this does not link sessions, terminals or a registry.
+[dependencies]
+anyhow.workspace = true

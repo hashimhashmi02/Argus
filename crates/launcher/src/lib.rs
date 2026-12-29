@@ -1,4 +1,11 @@
 //! Starting the engine when it is not already running.
+//!
+//! Every client may need to: the window behind its button, the CLI behind
+//! `argus-cli start`. Doing it properly took several attempts -- see
+//! [`CREATE_BREAKAWAY_FROM_JOB`] -- so it is done once, here.
+
+// The Unix half is not written yet.
+#![cfg(windows)]
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};

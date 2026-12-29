@@ -13,6 +13,7 @@ members = [
     "crates/registry",
     "crates/protocol",
     "crates/control-server",
+    "crates/launcher",
     "cli",
     "app/src-tauri",
 ]
