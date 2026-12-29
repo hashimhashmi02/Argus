@@ -482,6 +482,50 @@ async fn forget_finished_clears_the_list_down_to_what_still_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn wait_returns_once_the_session_stops_and_says_where() {
+    let engine = start("cli-wait");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+
+    // A shell starts by working out its prompt, so this really does wait.
+    let idle = cli(pipe, &["wait", &id[..4], "--timeout", "20"]).await;
+    assert!(idle.status.success(), "{}", stderr(&idle));
+    assert!(
+        stdout(&idle).starts_with(&id) && stdout(&idle).contains("idle"),
+        "{}",
+        stdout(&idle)
+    );
+
+    // An idle shell is not about to need anybody. Out of time is its own exit
+    // code, and still says where the session is.
+    let never_asked = cli(pipe, &["wait", &id, "--for", "needs-you", "--timeout", "1"]).await;
+    assert_eq!(never_asked.status.code(), Some(4));
+    assert!(
+        stdout(&never_asked).contains("idle"),
+        "{}",
+        stdout(&never_asked)
+    );
+
+    // Finishing is the end of any hope of idle, so this returns at once instead
+    // of sitting out its twenty seconds.
+    cli(pipe, &["kill", &id]).await;
+    let done = cli(pipe, &["wait", &id, "--for", "done", "--timeout", "20"]).await;
+    assert!(done.status.success(), "{}", stderr(&done));
+    let started = std::time::Instant::now();
+    let too_late = cli(pipe, &["wait", &id, "--for", "idle", "--timeout", "20"]).await;
+    assert_eq!(too_late.status.code(), Some(1));
+    assert!(started.elapsed() < Duration::from_secs(10));
+
+    let unknown = cli(pipe, &["wait", "deadbeef"]).await;
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(
+        stderr(&unknown).contains("UnknownSession"),
+        "{}",
+        stderr(&unknown)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn no_engine_exits_3_with_a_hint() {
     // Distinct from exit 1, so a script can tell "the engine said no" from
     // "there is no engine to ask".
