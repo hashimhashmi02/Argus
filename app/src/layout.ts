@@ -41,7 +41,12 @@ export function reduceView(view: View, action: Action): View {
         current = byUrgency(rang)[0].id;
       }
 
-      if (current === undefined && list.length > 0) current = list[0].id;
+      // Replaced by whatever now sits where it was, so forgetting a run of dead
+      // panes walks along them instead of jumping back to the first pane.
+      if (current === undefined && list.length > 0) {
+        const was = view.list.findIndex((s) => s.id === view.current);
+        current = list[Math.min(Math.max(was, 0), list.length - 1)].id;
+      }
       return { list, current, zoomed };
     }
     case "select":

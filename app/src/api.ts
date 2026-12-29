@@ -100,6 +100,10 @@ export const api = {
   unwatch: (watch: number) => invoke<void>("unwatch_session", { watch }),
   respond: (id: string, approve: boolean) => invoke<void>("respond", { id, approve }),
   kill: (id: string) => invoke<void>("kill_session", { id }),
+  /** Drop a finished session from the list, for good. */
+  forget: (id: string) => invoke<void>("forget_session", { id }),
+  /** Drop every finished session. Lost ones stay, and are counted in `lost`. */
+  forgetFinished: () => invoke<{ forgotten: number; lost: number }>("forget_finished"),
   resume: (id: string) => invoke<SessionInfo>("resume_session", { id }),
   /** Mint a token letting one person watch this session from elsewhere. */
   invite: (id: string) => invoke<string>("invite_session", { id }),

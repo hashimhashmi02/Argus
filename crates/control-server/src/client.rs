@@ -4,8 +4,8 @@ use std::io;
 use std::time::Duration;
 
 use argus_protocol::{
-    CodecError, Envelope, ErrorCode, FrameDecoder, Reply, Request, Response, RpcError, WatchEvent,
-    encode,
+    CodecError, Envelope, ErrorCode, FrameDecoder, Reply, Request, Response, RpcError, Status,
+    WatchEvent, encode,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[cfg(windows)]
@@ -225,6 +225,57 @@ impl Client {
         Ok(())
     }
 
+    /// Forget every session that has finished, leaving the lost ones.
+    ///
+    /// Lost sessions stay because they did not finish: they were running when
+    /// an engine went down, and resuming is the way to get that work back. One
+    /// tidy-up after a crash would otherwise throw away every conversation the
+    /// crash interrupted.
+    ///
+    /// Not one request but a list and then one for each, so a session resumed
+    /// in between is refused by the engine rather than caught up in it.
+    pub async fn forget_finished(&mut self) -> Result<Forgotten, ClientError> {
+        let sessions = match self.call(Request::List).await? {
+            Reply::Sessions { sessions } => sessions,
+            other => {
+                return Err(ClientError::Rpc(RpcError::new(
+                    ErrorCode::Internal,
+                    format!("the engine answered `list` with {other:?}"),
+                )));
+            }
+        };
+
+        let mut result = Forgotten::default();
+        let mut refusal = None;
+        for session in sessions.iter().filter(|s| s.status == Status::Done) {
+            if session.lost {
+                result.lost += 1;
+                continue;
+            }
+            let id = session.id.clone();
+            match self.call(Request::Forget { id }).await {
+                Ok(_) => result.forgotten += 1,
+                // Resumed, or forgotten by someone else, since the list was
+                // read. Either way there is no finished session left to forget.
+                Err(ClientError::Rpc(error))
+                    if matches!(
+                        error.code,
+                        ErrorCode::BadRequest | ErrorCode::UnknownSession
+                    ) =>
+                {
+                    refusal = Some(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        // An engine from before `forget` also answers `bad_request`, to every
+        // one of them. Reporting that as "nothing to forget" would be a lie.
+        match refusal {
+            Some(error) if result.forgotten == 0 => Err(error.into()),
+            _ => Ok(result),
+        }
+    }
+
     /// Start following a session's terminal.
     ///
     /// Takes the client by value: once the engine starts streaming, this
@@ -256,6 +307,15 @@ impl Client {
             self.decoder.push(&self.buf[..n]);
         }
     }
+}
+
+/// What [`Client::forget_finished`] did.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Forgotten {
+    /// Sessions taken off the list.
+    pub forgotten: usize,
+    /// Lost sessions left on it.
+    pub lost: usize,
 }
 
 /// A connection that is following a session. See [`Client::watch`].

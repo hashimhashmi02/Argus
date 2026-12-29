@@ -78,6 +78,10 @@ impl Capability {
                 // These stop or restart work that is not the caller's.
                 Request::Kill { .. } | Request::Shutdown | Request::Resume { .. } => false,
 
+                // Tidying somebody else's list. It would also end their chance to
+                // resume the session, which is worse than untidy.
+                Request::Forget { .. } => false,
+
                 // Typing into an agent that edits files and runs commands is
                 // most of the way back to `spawn`. If it is ever allowed it
                 // will be a capability of its own, granted per session, not a
@@ -162,6 +166,9 @@ mod tests {
                 id: "3fa1c2d4".into(),
             },
             Request::Kill {
+                id: "3fa1c2d4".into(),
+            },
+            Request::Forget {
                 id: "3fa1c2d4".into(),
             },
             Request::Resume {

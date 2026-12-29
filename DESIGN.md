@@ -46,7 +46,7 @@ Argus is two processes, not one:
 
 - **`argus-engine`** — a daemon that owns every live session. It runs detached
   from any UI.
-- **clients** — `argus-cli` today, a Tauri app later. They connect, ask
+- **clients** — `argus-cli` and the Tauri window in `app/`. They connect, ask
   questions, and send input.
 
 This split is the single most important structural decision in the project, and
@@ -78,7 +78,7 @@ downward — nothing low-level knows about anything above it.
 | `crates/engine` | The daemon binary that wires the above together. |
 | `cli/` | A small client for driving the engine by hand. |
 | `manifests/` | The actual agent JSON files. |
-| `app/` | Tauri UI. Does not exist yet, on purpose. |
+| `app/` | The Tauri window. A client like the CLI: it owns no sessions. |
 
 ## The decisions that matter
 
@@ -569,6 +569,36 @@ Not covered: an agent that was lost before it wrote its conversation down.
 `claude --resume <id>` then finds nothing, and the pane shows Claude's own
 error. Argus does not read an agent's private files to check beforehand.
 
+### Forgetting a session
+
+A session that ended stays on the list, because "it exited with code 1 four
+minutes ago" is what someone coming back to their desk wants to see. Until step 20
+it stayed forever: nothing in the protocol could remove one, so the state file
+only grew and the window kept a pane for every agent that had ever run.
+
+`forget` drops one session from the registry and the state file. It drops
+Argus's record and nothing else. The files, the worktree and the agent's own
+conversation history are not Argus's to delete.
+
+**A running session is refused.** Its task owns the process and does not need
+the registry, so the agent would carry on with no id to watch it, answer it or
+stop it by. A session in the middle of a resume is refused for the same reason.
+The check and the removal share one lock.
+
+**Nothing is forgotten on its own.** No age limit, no maximum count. A session
+that vanished overnight could be the one somebody meant to resume, and Argus
+cannot tell.
+
+**Clearing the finished ones leaves the lost ones.** `forget --finished` lives in
+the client, as one `list` and then one `forget` each. Lost sessions are the work a
+crash interrupted, and right after a crash is when a list gets tidied, so they have
+to be named one at a time.
+
+**In the window it is `f`, not a second meaning for `x`.** Clearing three dead
+panes is `f y f y f y`. On `x`, the same rhythm one beat too long would kill the
+live agent next to them. The neighbour could also be waiting for approval, which
+`y` gives, so an `f` on a live pane restarts the pause before `y` counts.
+
 ### The UI
 
 `app/` is a Tauri v2 app with a React + TypeScript frontend, and it is **only a
@@ -841,8 +871,8 @@ the protocol does not compile until someone decides which side it falls on:
 
 - **`spawn` is remote code execution.** It runs a program as the user. It must
   never be reachable from a remote peer, whatever the authentication story.
-- **`kill` and `shutdown` stop other people's work**, and `resume` restarts it.
-  Local only.
+- **`kill` and `shutdown` stop other people's work**, `resume` restarts it, and
+  `forget` ends the chance to. Local only.
 - **`watch` on one named session** is the whole remote feature. A remote
   capability names the session it is for, and nothing else is reachable through
   it — not `list`, which would enumerate every session on the machine.
@@ -968,6 +998,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 17 | A client refuses an engine running as another user, so a taken pipe name cannot impersonate it | **done** |
 | 18 | Every way the operating system asks the engine to stop ends in a final save, not only Ctrl+C | **done** |
 | 19 | `argus-cli watch` takes an invite, so a person can use one | **done** |
+| 20 | `forget`: a finished session leaves the list when somebody says so | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.

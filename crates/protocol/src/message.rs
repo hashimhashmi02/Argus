@@ -133,6 +133,17 @@ pub enum Request {
         rows: Option<u16>,
     },
 
+    /// Drop a finished session from the list, and from the state file.
+    ///
+    /// Only Argus's record of it goes. Whatever the agent wrote stays, as do
+    /// its worktree and the agent's own copy of the conversation -- but Argus
+    /// can no longer [`Resume`](Request::Resume) it, having forgotten which
+    /// conversation that was. A session still running is refused with
+    /// `bad_request`: forgetting it would leave an agent nobody can reach.
+    ///
+    /// Additive, like `Agents`: an older engine answers `bad_request`.
+    Forget { id: String },
+
     /// Mint an invite letting one person watch one session from elsewhere.
     ///
     /// The reply is the token, as one opaque string to hand over. Refused

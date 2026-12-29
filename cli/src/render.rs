@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use argus_control_server::Forgotten;
 use argus_protocol::{AgentInfo, ScreenView, SessionInfo, Status};
 
 /// `45s`, `4m12s`, `1h04m`. Seconds stop mattering once minutes are double
@@ -184,6 +185,25 @@ pub fn agent_table(agents: &[AgentInfo]) -> String {
         }
     }
     out
+}
+
+/// What `forget --finished` did, and what it left alone.
+///
+/// The lost ones are mentioned because they are still on the list, and somebody
+/// who asked for it to be tidied would otherwise wonder why.
+pub fn forgotten(Forgotten { forgotten, lost }: Forgotten) -> String {
+    let sessions = |n: usize| format!("{n} session{}", if n == 1 { "" } else { "s" });
+    let mut line = match forgotten {
+        0 => "nothing to forget".to_string(),
+        n => format!("forgot {}", sessions(n)),
+    };
+    if lost > 0 {
+        line.push_str(&format!(
+            "; kept {} lost with an earlier engine",
+            sessions(lost)
+        ));
+    }
+    line
 }
 
 /// One line describing a session, used as a header and after `spawn`.
@@ -418,6 +438,17 @@ mod tests {
         let col = lines[0].find("BRANCH").unwrap();
         assert_eq!(&lines[1][col..col + 13], "feature/login");
         assert_eq!(&lines[2][col..col + 1], "-");
+    }
+
+    #[test]
+    fn forgetting_says_how_many_and_what_was_left() {
+        let said = |forgotten, lost| super::forgotten(Forgotten { forgotten, lost });
+        assert_eq!(said(0, 0), "nothing to forget");
+        assert_eq!(said(1, 0), "forgot 1 session");
+        assert_eq!(
+            said(3, 1),
+            "forgot 3 sessions; kept 1 session lost with an earlier engine"
+        );
     }
 
     #[test]

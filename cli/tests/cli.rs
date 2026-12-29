@@ -425,6 +425,63 @@ async fn resume_refuses_an_agent_that_cannot_and_takes_a_size() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn forget_takes_a_finished_session_off_the_list() {
+    let engine = start("cli-forget");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+
+    // Refused while it runs, and still there to be killed.
+    let refused = cli(pipe, &["forget", &id]).await;
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        stderr(&refused).contains("kill it first"),
+        "{}",
+        stderr(&refused)
+    );
+
+    cli(pipe, &["kill", &id]).await;
+    poll(pipe, &["list"], "the session to finish", |out| {
+        out.contains("done")
+    })
+    .await;
+
+    let forgotten = cli(pipe, &["forget", &id[..4]]).await;
+    assert!(forgotten.status.success(), "{}", stderr(&forgotten));
+    let listed = stdout(&cli(pipe, &["list"]).await);
+    assert!(!listed.contains(&id), "{listed}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn forget_finished_clears_the_list_down_to_what_still_runs() {
+    let engine = start("cli-forget-finished");
+    let pipe = &engine.pipe;
+    let (first, second, running) = (spawn(pipe).await, spawn(pipe).await, spawn(pipe).await);
+    cli(pipe, &["kill", &first]).await;
+    cli(pipe, &["kill", &second]).await;
+    poll(pipe, &["list"], "both to finish", |out| {
+        out.matches("done").count() == 2
+    })
+    .await;
+
+    let forgotten = cli(pipe, &["forget", "--finished"]).await;
+    assert!(forgotten.status.success(), "{}", stderr(&forgotten));
+    assert_eq!(stdout(&forgotten).trim(), "forgot 2 sessions");
+    let listed = stdout(&cli(pipe, &["list"]).await);
+    assert!(
+        listed.contains(&running) && !listed.contains(&first) && !listed.contains(&second),
+        "{listed}"
+    );
+
+    // One or the other: an id with `--finished` is somebody expecting it to
+    // narrow things down, and it would not.
+    let both = cli(pipe, &["forget", &running, "--finished"]).await;
+    assert_eq!(both.status.code(), Some(2));
+    let neither = cli(pipe, &["forget"]).await;
+    assert_eq!(neither.status.code(), Some(2));
+    cli(pipe, &["kill", &running]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn no_engine_exits_3_with_a_hint() {
     // Distinct from exit 1, so a script can tell "the engine said no" from
     // "there is no engine to ask".

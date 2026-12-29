@@ -11,6 +11,16 @@ export function duration(ms: number): string {
   return `${Math.floor(secs / 3600)}h${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}m`;
 }
 
+/** `1 session`, `3 sessions`. */
+export function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** Over, as opposed to `lost`: that one was still running when its engine stopped. */
+export function finished(s: SessionInfo): boolean {
+  return s.status === "done" && !s.lost;
+}
+
 /** What a session's status is called. `lost` wins over `done`: it did not finish. */
 export function statusLabel(s: SessionInfo): string {
   switch (s.status) {
@@ -50,10 +60,6 @@ export function flag(s: SessionInfo): string {
 }
 
 /**
- * The status as a pane border spells it. A finished pane uses tmux's own word
- * for one whose process has gone: it is dead, with the exit status.
- */
-/**
  * How the pane says someone else is watching, or nothing when nobody is.
  *
  * An eye rather than a count at one, because one is the case the invite is
@@ -66,6 +72,10 @@ export function watchedBy(s: SessionInfo): string | undefined {
   return n === 1 ? "watched" : `watched \u00d7${n}`;
 }
 
+/**
+ * The status as a pane border spells it. A finished pane uses tmux's own word
+ * for one whose process has gone: it is dead, with the exit status.
+ */
 export function paneStatus(s: SessionInfo): string {
   if (s.status === "done") {
     if (s.lost) return "lost";

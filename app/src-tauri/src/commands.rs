@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use argus_control_server::{Client, ClientError};
+use argus_control_server::{Client, ClientError, Forgotten};
 use argus_protocol::{AgentInfo, ErrorCode, Reply, Request, ScreenView, SessionInfo};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -300,6 +300,28 @@ pub async fn respond(pipe: State<'_, Pipe>, id: String, approve: bool) -> Result
 pub async fn kill_session(pipe: State<'_, Pipe>, id: String) -> Result<()> {
     call(&pipe, Request::Kill { id }).await?;
     Ok(())
+}
+
+/// Drop a finished session from the list. The engine refuses one still running.
+#[tauri::command]
+pub async fn forget_session(pipe: State<'_, Pipe>, id: String) -> Result<()> {
+    call(&pipe, Request::Forget { id }).await?;
+    Ok(())
+}
+
+/// What [`forget_finished`] did, as the webview reads it.
+#[derive(Debug, Serialize)]
+pub struct Forgot {
+    forgotten: usize,
+    lost: usize,
+}
+
+/// Drop every finished session from the list, keeping the lost ones.
+#[tauri::command]
+pub async fn forget_finished(pipe: State<'_, Pipe>) -> Result<Forgot> {
+    let Forgotten { forgotten, lost } =
+        bounded(async { Ok(connect(&pipe).await?.forget_finished().await?) }).await?;
+    Ok(Forgot { forgotten, lost })
 }
 
 /// Start a finished session again under its own id. No size: the pane resizes

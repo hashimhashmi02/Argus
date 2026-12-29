@@ -44,6 +44,8 @@ fn main() {
             commands::resize_session,
             commands::respond,
             commands::kill_session,
+            commands::forget_session,
+            commands::forget_finished,
             commands::resume_session,
             commands::invite_session,
             commands::watch_session,

@@ -111,6 +111,7 @@ fn every_request_round_trips() {
         },
         Request::ReadScreen { id: "a".into() },
         Request::Kill { id: "a".into() },
+        Request::Forget { id: "a".into() },
         Request::Watch { id: "a".into() },
         Request::Resume {
             id: "a".into(),
@@ -441,4 +442,12 @@ fn resume_and_resumable_are_additive() {
     let from_an_older_engine: SessionInfo =
         serde_json::from_str(&json(&lost).replace(r#","resumable":true"#, "")).unwrap();
     assert!(!from_an_older_engine.resumable);
+}
+
+#[test]
+fn forget_has_a_stable_readable_shape() {
+    assert_eq!(
+        json(&Envelope::new(Request::Forget { id: "3fa1".into() })),
+        r#"{"version":1,"method":"forget","id":"3fa1"}"#
+    );
 }
