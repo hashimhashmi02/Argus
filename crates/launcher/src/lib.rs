@@ -155,12 +155,14 @@ impl EngineLauncher {
     /// Waiting is what makes a failure visible. The engine is detached with its
     /// output in a log file, so one that stopped at once -- a port in use, a
     /// broken manifest -- otherwise looks exactly like nothing having happened.
-    pub async fn start_and_wait(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<()> {
+    ///
+    /// Returns the engine's process id.
+    pub async fn start_and_wait(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<u32> {
         let mut starting = self.start(pipe, quic)?;
         let deadline = Instant::now() + START_TIMEOUT;
         loop {
             if answers(pipe).await {
-                return Ok(());
+                return Ok(starting.child.id());
             }
             if let Some(reason) = starting.failure() {
                 anyhow::bail!(reason);

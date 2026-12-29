@@ -386,6 +386,7 @@ pub async fn start_engine(
     launcher
         .start_and_wait(&pipe.0, remote.then_some(REMOTE_ADDR))
         .await
+        .map(|_pid| ())
         .map_err(|e| UiError {
             kind: "other",
             code: None,
