@@ -23,14 +23,16 @@
 //! | 4 | `wait` ran out of time |
 
 use std::io::Write as _;
+use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use argus_control_server::{
     Client, ClientError, Forgotten, Invite, InviteError, Watcher, default_pipe_name, pipe_path,
     quic_connect,
 };
+use argus_launcher::EngineLauncher;
 use argus_protocol::{ErrorCode, Reply, Request, RpcError, SessionInfo, WatchEvent};
 use clap::{Parser, Subcommand};
 
@@ -63,6 +65,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Start the engine in the background, unless it is already running.
+    ///
+    /// It keeps going when this terminal closes. Stop it with `shutdown`.
+    Start {
+        /// Let people you invite watch a session from another machine, by
+        /// listening on this address. Opens a port. For example 0.0.0.0:4433.
+        #[arg(long, value_name = "ADDR")]
+        quic: Option<SocketAddr>,
+    },
+
     /// List every session, most urgent first.
     #[command(alias = "ls")]
     List,
@@ -297,6 +309,8 @@ fn absolute(dir: &str) -> Result<String> {
 
 /// What a command does.
 enum Action {
+    /// Launch an engine rather than talk to one.
+    Start { quic: Option<SocketAddr> },
     /// One request, one reply.
     Call(Request),
     /// Type a line and press Enter as a separate keystroke. See
@@ -314,6 +328,9 @@ enum Action {
 
 /// What came back.
 enum Outcome {
+    /// What came of starting the engine, in words. Its errors are not a
+    /// [`ClientError`], because there was no engine to have one with.
+    Started(Result<String>),
     Reply(Reply),
     Forgot(Forgotten),
     /// How a wait ended, and the session as it was then.
@@ -410,6 +427,7 @@ impl Command {
                     wait: Wait::new(until, timeout.map(Duration::from_secs)),
                 });
             }
+            Command::Start { quic } => return Ok(Action::Start { quic }),
             Command::Watch { target } => {
                 return Ok(match target {
                     Target::Local(id) => Action::Watch { id },
@@ -531,9 +549,32 @@ fn print_reply(reply: Reply) {
     }
 }
 
+/// Start an engine on `pipe`, or say that there already is one.
+async fn start(pipe: &str, quic: Option<SocketAddr>) -> Result<String> {
+    if argus_launcher::answers(pipe).await {
+        // Asking for a port and being told "already running" would read as having
+        // got one.
+        if quic.is_some() {
+            bail!(
+                "the engine is already running, and what it listens on is decided when it \
+                 starts; stop it first with `argus-cli shutdown`, which ends every session"
+            );
+        }
+        return Ok("the engine is already running".into());
+    }
+    let launcher = EngineLauncher::locate().context("could not tell where this program is")?;
+    let addr = quic.map(|addr| addr.to_string());
+    let pid = launcher.start_and_wait(pipe, addr.as_deref()).await?;
+    Ok(format!(
+        "engine started (pid {pid}), logging to {}",
+        launcher.log_path().display()
+    ))
+}
+
 /// Carry out one action.
 async fn perform(action: Action, pipe: &str, json: bool) -> Result<Outcome, ClientError> {
     match action {
+        Action::Start { quic } => Ok(Outcome::Started(start(pipe, quic).await)),
         Action::Call(request) => Client::connect(pipe)
             .await?
             .call(request)
@@ -599,9 +640,22 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         Some((id, wait)) => perform_and_wait(action, &pipe, cli.json, &id, wait).await,
         None => perform(action, &pipe, cli.json).await,
     };
+    // Gone, not only on its way out: `shutdown` and then `start` should start one.
+    if shutdown && result.is_ok() && !argus_launcher::wait_until_gone(&pipe).await {
+        bail!("the engine agreed to stop, but is still answering");
+    }
 
     match result {
         Ok(Outcome::Streamed) => Ok(ExitCode::SUCCESS),
+        Ok(Outcome::Started(said)) => {
+            let said = said?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&Reply::Done)?);
+            } else {
+                println!("{said}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Ok(Outcome::Waited(verdict, session)) => {
             // Printed whichever way it ended: where the session got to is the
             // answer when it arrived and the explanation when it did not.
@@ -651,7 +705,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         }
         Err(ClientError::NotRunning(pipe)) => {
             eprintln!("error: the Argus engine is not running (nothing listening on {pipe})");
-            eprintln!("hint: start it with `argus-engine`");
+            eprintln!("hint: start it with `argus-cli start`");
             Ok(ExitCode::from(3))
         }
         Err(ClientError::Rpc(error)) => {

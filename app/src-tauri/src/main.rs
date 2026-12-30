@@ -14,7 +14,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod engine;
 
 use argus_control_server::{default_pipe_name, pipe_path};
 
@@ -26,7 +25,8 @@ fn main() {
         .map(|name| pipe_path(&name))
         .unwrap_or_else(|_| default_pipe_name());
 
-    let launcher = engine::EngineLauncher::locate().expect("could not find this executable's path");
+    let launcher =
+        argus_launcher::EngineLauncher::locate().expect("could not find this executable's path");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())

@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 argus-control-server = { path = "../../crates/control-server" }
+argus-launcher = { path = "../../crates/launcher" }
 # Only for `key_bytes`, so the UI's quick-key buttons use the same key names
 # as manifests and the CLI.
 argus-manifest = { path = "../../crates/manifest" }

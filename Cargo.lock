@@ -127,6 +127,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "argus-control-server",
+ "argus-launcher",
  "argus-manifest",
  "argus-protocol",
  "serde",
@@ -144,6 +145,7 @@ dependencies = [
  "anyhow",
  "argus-control-server",
  "argus-engine",
+ "argus-launcher",
  "argus-manifest",
  "argus-protocol",
  "clap",
@@ -175,6 +177,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "argus-control-server",
+ "argus-launcher",
  "argus-manifest",
  "argus-protocol",
  "argus-pty",
@@ -184,6 +187,18 @@ dependencies = [
  "argus-terminal-emu",
  "libc",
  "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "argus-launcher"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "argus-control-server",
+ "argus-protocol",
+ "libc",
  "tokio",
  "windows-sys 0.61.2",
 ]

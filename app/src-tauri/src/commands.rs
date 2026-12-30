@@ -24,7 +24,7 @@ use tauri::State;
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
-use crate::engine::EngineLauncher;
+use argus_launcher::EngineLauncher;
 
 /// Where the engine is listening.
 pub struct Pipe(pub String);
@@ -368,10 +368,6 @@ pub async fn invite_session(pipe: State<'_, Pipe>, id: String) -> Result<String>
     }
 }
 
-/// How long a new engine gets to answer. Loading manifests and a state file
-/// takes a fraction of a second; a cold disk and a virus scanner take the rest.
-const START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// Where an engine started for remote watching listens: every address this
 /// machine has, on the port the documentation uses. Which of them goes in an
 /// invite is the engine's choice, and `argus-engine --quic` is there for whoever
@@ -380,10 +376,6 @@ const REMOTE_ADDR: &str = "0.0.0.0:4433";
 
 /// Start the engine as a detached background process, and wait until it answers.
 ///
-/// Waiting is what makes a failure visible. The engine is detached with its
-/// output in a log file, so one that stopped at once -- a port in use, a broken
-/// manifest -- used to look exactly like a button that did nothing.
-///
 /// `remote` turns remote watching on. It opens a port, so the webview asks first.
 #[tauri::command]
 pub async fn start_engine(
@@ -391,30 +383,13 @@ pub async fn start_engine(
     launcher: State<'_, EngineLauncher>,
     remote: bool,
 ) -> Result<()> {
-    let failed = |message: String| UiError {
-        kind: "other",
-        code: None,
-        message,
-    };
-    let mut starting = launcher
-        .start(&pipe.0, remote.then_some(REMOTE_ADDR))
-        .map_err(|e| failed(format!("{e:#}")))?;
-
-    let deadline = tokio::time::Instant::now() + START_TIMEOUT;
-    loop {
-        // A reply, not just a connection: the pipe exists before the engine has
-        // read its state or opened its port, and it can still fail at either.
-        if call(&pipe, Request::Agents).await.is_ok() {
-            return Ok(());
-        }
-        if let Some(reason) = starting.failure() {
-            return Err(failed(reason));
-        }
-        if tokio::time::Instant::now() >= deadline {
-            return Err(failed(format!(
-                "the engine was started but has not answered in {START_TIMEOUT:?}"
-            )));
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    launcher
+        .start_and_wait(&pipe.0, remote.then_some(REMOTE_ADDR))
+        .await
+        .map(|_pid| ())
+        .map_err(|e| UiError {
+            kind: "other",
+            code: None,
+            message: format!("{e:#}"),
+        })
 }

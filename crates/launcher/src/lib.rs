@@ -1,33 +1,46 @@
 //! Starting the engine when it is not already running.
+//!
+//! Every client may need to: the window behind its button, the CLI behind
+//! `argus-cli start`. Doing it properly took several attempts -- see `detach.rs`
+//! -- so it is done once, here.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 
-/// No console, and not tied to the console of whoever started it.
-const DETACHED_PROCESS: u32 = 0x0000_0008;
-/// Its own process group, so a Ctrl+C aimed at the UI's group never reaches it.
-const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-/// Out of whatever Windows Job object the UI is running in.
+use argus_control_server::Client;
+use argus_protocol::Request;
+use tokio::time::Instant;
+
+mod detach;
+
+/// How long a new engine gets to answer. Loading manifests and a state file
+/// takes a fraction of a second; a cold disk and a virus scanner take the rest.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long an engine that has agreed to stop gets to do it.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long one attempt at asking may take, so that a pipe which accepts and
+/// then says nothing cannot use up the whole of [`START_TIMEOUT`] unseen.
+const ASK_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Whether an engine is serving `pipe`.
 ///
-/// The other two flags are not enough, which was found by watching a
-/// "detached" engine die the moment the UI exited. A child process inherits its
-/// parent's Job object regardless of console or process group, and when a job
-/// configured to kill-on-close closes, every process in it dies. `cargo run`
-/// runs programs in exactly such a job, so it can clean up on Ctrl+C -- and so
-/// can other launchers. Breaking away is the only way a child outlives a job.
-const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-/// `ERROR_ACCESS_DENIED`: what `CreateProcess` returns when asked to break away
-/// from a job that does not permit it.
-const ERROR_ACCESS_DENIED: i32 = 5;
+/// A reply, not just a connection: the pipe exists before the engine has read
+/// its state or opened its port, and it can still fail at either.
+pub async fn answers(pipe: &str) -> bool {
+    let ask = async { Client::connect(pipe).await?.call(Request::Agents).await };
+    matches!(tokio::time::timeout(ASK_TIMEOUT, ask).await, Ok(Ok(_)))
+}
 
 /// An engine that has been launched and has not yet answered.
 ///
 /// Held only until it does. After that the window has no claim on it: dropping
 /// this drops a handle, not the process.
-pub struct Starting {
+struct Starting {
     child: Child,
     log: PathBuf,
     /// How long the log was before this engine wrote to it. The file is shared
@@ -38,7 +51,7 @@ pub struct Starting {
 
 impl Starting {
     /// Why the engine stopped, if it has.
-    pub fn failure(&mut self) -> Option<String> {
+    fn failure(&mut self) -> Option<String> {
         let status = self.child.try_wait().ok().flatten()?;
         let mut said = Vec::new();
         if let Ok(mut log) = File::open(&self.log) {
@@ -54,6 +67,23 @@ impl Starting {
             ),
         })
     }
+}
+
+/// Wait until nothing serves `pipe` any more. False if something still does after
+/// [`STOP_TIMEOUT`].
+///
+/// An engine answers `shutdown` and exits a moment later, so that the answer can
+/// be delivered. Until then it looks like any running engine, and whoever wants to
+/// start the next one has to be able to tell when it is safe to.
+pub async fn wait_until_gone(pipe: &str) -> bool {
+    let deadline = Instant::now() + STOP_TIMEOUT;
+    while answers(pipe).await {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    true
 }
 
 /// The error an engine printed on its way out, on one line.
@@ -81,13 +111,18 @@ fn reason(log: &str) -> Option<String> {
 }
 
 /// Knows where the engine binary and its manifests are.
+#[derive(Debug, Clone)]
 pub struct EngineLauncher {
     exe: PathBuf,
+    /// `None` leaves it to the engine, which knows where to look for its own.
     manifests: Option<PathBuf>,
+    /// `None` for the engine's own default.
+    state: Option<PathBuf>,
+    log: PathBuf,
 }
 
 impl EngineLauncher {
-    /// Look beside this executable for `argus-engine.exe`, and upward from it
+    /// Look beside this executable for the engine, and upward from it
     /// for a `manifests` directory.
     ///
     /// Installed, all three binaries and `manifests\` sit in one folder, and
@@ -97,7 +132,7 @@ impl EngineLauncher {
     pub fn locate() -> io::Result<Self> {
         let here = std::env::current_exe()?;
         let dir = here.parent().unwrap_or(Path::new("."));
-        let exe = dir.join("argus-engine.exe");
+        let exe = dir.join(format!("argus-engine{}", std::env::consts::EXE_SUFFIX));
 
         let manifests = std::env::var_os("ARGUS_MANIFESTS")
             .map(PathBuf::from)
@@ -107,7 +142,56 @@ impl EngineLauncher {
                     .find(|m| m.is_dir())
             });
 
-        Ok(Self { exe, manifests })
+        Ok(Self {
+            exe,
+            manifests,
+            // Lets a test or a second client run against a scratch state file
+            // instead of the real one. Like every ARGUS_ variable, never passed on
+            // to agents.
+            state: std::env::var_os("ARGUS_STATE").map(PathBuf::from),
+            log: default_log_path(),
+        })
+    }
+
+    /// Launch the engine at `exe`, with everything it reads and writes in `dir`.
+    ///
+    /// For tests, which must not touch the real session list.
+    pub fn scratch(exe: impl Into<PathBuf>, manifests: impl Into<PathBuf>, dir: &Path) -> Self {
+        Self {
+            exe: exe.into(),
+            manifests: Some(manifests.into()),
+            state: Some(dir.join("state.json")),
+            log: dir.join("engine.log"),
+        }
+    }
+
+    /// Where a launched engine writes its log.
+    pub fn log_path(&self) -> &Path {
+        &self.log
+    }
+
+    /// Start the engine and wait until it answers.
+    ///
+    /// Waiting is what makes a failure visible. The engine is detached with its
+    /// output in a log file, so one that stopped at once -- a port in use, a
+    /// broken manifest -- otherwise looks exactly like nothing having happened.
+    ///
+    /// Returns the engine's process id.
+    pub async fn start_and_wait(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<u32> {
+        let mut starting = self.start(pipe, quic)?;
+        let deadline = Instant::now() + START_TIMEOUT;
+        loop {
+            if answers(pipe).await {
+                return Ok(starting.child.id());
+            }
+            if let Some(reason) = starting.failure() {
+                anyhow::bail!(reason);
+            }
+            if Instant::now() >= deadline {
+                anyhow::bail!("the engine was started but has not answered in {START_TIMEOUT:?}");
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     /// Launch the engine, detached, so it outlives this window.
@@ -122,46 +206,45 @@ impl EngineLauncher {
     /// detached process has nowhere else to write.
     ///
     /// With `quic`, the engine also accepts invited watchers at that address.
-    pub fn start(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<Starting> {
+    fn start(&self, pipe: &str, quic: Option<&str>) -> anyhow::Result<Starting> {
         use anyhow::Context;
 
         if !self.exe.is_file() {
             anyhow::bail!(
-                "argus-engine.exe was not found next to the UI at {} -- build it with \
-                 `cargo build -p argus-engine`",
+                "the engine was not found at {} -- build it with `cargo build -p argus-engine`",
                 self.exe.display()
             );
         }
 
-        let log_path = log_path();
-        if let Some(dir) = log_path.parent() {
+        if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let log = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&log_path)
-            .with_context(|| format!("could not open {}", log_path.display()))?;
+            .open(&self.log)
+            .with_context(|| format!("could not open {}", self.log.display()))?;
         let log_from = log.metadata()?.len();
 
         let mut command = Command::new(&self.exe);
         command.arg("--pipe").arg(pipe);
         if let Some(manifests) = &self.manifests {
-            command.arg("--manifests").arg(manifests);
+            // Absolute, because the engine is about to run in another folder.
+            command
+                .arg("--manifests")
+                .arg(std::path::absolute(manifests)?);
         }
         if let Some(addr) = quic {
             command.arg("--quic").arg(addr);
         }
-        // Lets a test or a second UI run against a scratch state file instead
-        // of the real one. Like every ARGUS_ variable, never passed on to agents.
-        if let Some(state) = std::env::var_os("ARGUS_STATE") {
-            command.arg("--state").arg(state);
+        if let Some(state) = &self.state {
+            command.arg("--state").arg(std::path::absolute(state)?);
         }
         // A session spawned without a folder runs in the engine's, and the
         // engine is remembered as having run there. Started from the Start
         // menu, the UI's own working directory is wherever Explorer chose --
         // often System32 -- so the engine starts in the user's home instead.
-        if let Some(home) = std::env::var_os("USERPROFILE").filter(|h| Path::new(h).is_dir()) {
+        if let Some(home) = home() {
             command.current_dir(home);
         }
         command
@@ -169,42 +252,36 @@ impl EngineLauncher {
             .stdout(log.try_clone()?)
             .stderr(log);
 
-        // Ask to leave the UI's Job object. A job that does not permit
-        // breakaway refuses the whole CreateProcess call with access-denied, so
-        // in that case start the engine anyway, inside the job -- it works, it
-        // just will not outlive whatever owns the job. That only happens under
-        // launchers like `cargo run`; started from the Start menu or Explorer,
-        // the UI is in no job at all and the breakaway is simply a no-op.
-        let detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-        command.creation_flags(detached | CREATE_BREAKAWAY_FROM_JOB);
-        let spawned = match command.spawn() {
-            Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
-                eprintln!(
-                    "[argus-app] could not break the engine out of this process's Job \
-                     object; it will stop when whatever launched the UI stops"
-                );
-                command.creation_flags(detached);
-                command.spawn()
-            }
-            other => other,
-        };
-
-        // Watched only until it answers. The UI does not own the engine and must
+        // Watched only until it answers. A client does not own the engine and must
         // not kill it on exit or hold it open.
-        let child = spawned.with_context(|| format!("could not start {}", self.exe.display()))?;
+        let child = detach::spawn(&mut command)
+            .with_context(|| format!("could not start {}", self.exe.display()))?;
         Ok(Starting {
             child,
-            log: log_path,
+            log: self.log.clone(),
             log_from,
         })
     }
 }
 
-fn log_path() -> PathBuf {
+/// The user's home folder, if there is one.
+fn home() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+}
+
+/// `engine.log` beside the state file the engine will use.
+///
+/// Without `LOCALAPPDATA` the engine falls back to `.argus` in the folder it runs
+/// in, and [`EngineLauncher::start`] runs it in the user's home.
+fn default_log_path() -> PathBuf {
     match std::env::var_os("LOCALAPPDATA") {
-        Some(dir) => PathBuf::from(dir).join("Argus").join("engine.log"),
-        None => PathBuf::from(".argus").join("engine.log"),
+        Some(dir) => PathBuf::from(dir).join("Argus"),
+        None => home().unwrap_or_default().join(".argus"),
     }
+    .join("engine.log")
 }
 
 #[cfg(test)]

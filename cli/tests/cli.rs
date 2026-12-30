@@ -608,6 +608,26 @@ async fn approve_and_wait_does_not_take_the_old_question_for_a_new_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn start_leaves_a_running_engine_alone() {
+    let engine = start("cli-start");
+    let pipe = &engine.pipe;
+
+    // Not an error: whoever ran it wanted an engine, and there is one.
+    let again = cli(pipe, &["start"]).await;
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert_eq!(stdout(&again).trim(), "the engine is already running");
+
+    // Unless they wanted a port, which this one is not going to open.
+    let with_port = cli(pipe, &["start", "--quic", "127.0.0.1:4433"]).await;
+    assert_eq!(with_port.status.code(), Some(1));
+    assert!(
+        stderr(&with_port).contains("argus-cli shutdown"),
+        "{}",
+        stderr(&with_port)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn no_engine_exits_3_with_a_hint() {
     // Distinct from exit 1, so a script can tell "the engine said no" from
     // "there is no engine to ask".
@@ -616,7 +636,7 @@ async fn no_engine_exits_3_with_a_hint() {
     assert_eq!(output.status.code(), Some(3));
     let message = stderr(&output);
     assert!(
-        message.contains("not running") && message.contains("argus-engine"),
+        message.contains("not running") && message.contains("argus-cli start"),
         "{message}"
     );
 }
