@@ -16,6 +16,11 @@ export interface SessionInfo {
   since_ms: number;
   status_for_ms: number;
   rule?: string;
+  /**
+   * What the person has to do, when the session needs them and neither
+   * `y` nor `n` would settle it. The engine refuses both, so do not offer them.
+   */
+  instead?: string;
   pid?: number;
   exit_code?: number;
   /** Running when a previous engine stopped; its process went with it. */
