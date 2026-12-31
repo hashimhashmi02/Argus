@@ -42,7 +42,7 @@
     {
       "name": "busy-spinner",
       "status": "working",
-      "pattern": "esc to interrupt|(?m)^[✻✶✳✢✽·*] \\w+…",
+      "pattern": "esc to interrupt|(?m)^[✻✶✳✢✽·*] [^\\n…]+…",
       "priority": 50,
       "region": { "last_lines": 12 }
     },

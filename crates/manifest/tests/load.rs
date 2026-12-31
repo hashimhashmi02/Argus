@@ -762,6 +762,8 @@ fn claude_with_its_spinner_up_is_working_even_though_the_input_box_shows() {
         "· Manifesting…",
         "✻ Propagating…",
         "* Whatchamacalliting…",
+        "✶ Beboppin'…",
+        "✽ Flambéing… (12s · ↑ 1.2k tokens)",
         "✢ Scurrying…",
     ] {
         let screen = claude_bottom(
