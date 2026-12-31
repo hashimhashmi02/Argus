@@ -393,6 +393,18 @@ impl Engine {
                     // confusing the caller with a missing-agent error.
                     self.finished(&entry)
                 })?;
+                // Asked for by a client that predates `instead`, or that looked
+                // a moment before the screen changed. Saying "done" to a key
+                // that does nothing would leave it waiting for a result.
+                if let Some(instead) = self.instead(&summary(&entry)) {
+                    return Err(RpcError::new(
+                        ErrorCode::BadRequest,
+                        format!(
+                            "session {} is not asking a yes or no question; {instead}",
+                            entry.id
+                        ),
+                    ));
+                }
                 let keys = &agent.manifest().keys;
                 let bytes = if approve {
                     keys.approve_bytes()
@@ -658,13 +670,25 @@ impl Engine {
         held(&self.remote_watchers).get(id).copied().unwrap_or(0)
     }
 
+    /// What the person has to do about a session that needs them, if its agent's
+    /// manifest says that approving or denying would not settle it.
+    fn instead(&self, session: &SessionInfo) -> Option<String> {
+        if session.status != Status::NeedsYou {
+            return None;
+        }
+        let agent = self.agents.get(&session.agent)?;
+        agent.instead(session.rule.as_deref()?).map(str::to_owned)
+    }
+
     fn info(&self, entry: &Entry<SessionHandle>) -> SessionInfo {
+        let summary = summary(entry);
         SessionInfo {
+            instead: self.instead(&summary),
             resumable: !is_running(entry) && self.how_to_resume(entry).is_ok(),
             cwd: entry.cwd.as_ref().map(|p| p.display().to_string()),
             branch: entry.branch.clone(),
             remote_watchers: self.remote_watchers_of(&entry.id),
-            ..summary(entry)
+            ..summary
         }
     }
 
@@ -796,8 +820,9 @@ fn repaint_event(repaint: Repaint) -> WatchEvent {
 }
 
 /// A session as the engine sees it, before deciding whether it can be resumed
-/// and before anyone has been counted watching it: those two both need the
-/// engine, so [`Engine::info`] supplies them.
+/// before anyone has been counted watching it, and before its manifest has been
+/// asked what it needs: those all need the engine, so [`Engine::info`] supplies
+/// them.
 fn summary(entry: &Entry<SessionHandle>) -> SessionInfo {
     match (&entry.handle, &entry.restored) {
         (Some(handle), _) => {

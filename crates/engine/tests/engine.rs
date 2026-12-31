@@ -937,6 +937,69 @@ async fn watching_an_unknown_session_is_an_unknown_session_error() {
     }
 }
 
+/// The shell, with one more thing it can show: that it has been signed out.
+fn agent_that_can_be_signed_out() -> Agent {
+    let mut json = serde_json::to_value(shell_agent().manifest()).unwrap();
+    json["rules"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "name": "signed-out",
+            "status": "needs_you",
+            "pattern": "signed out",
+            "priority": 10,
+            "instead": "sign in first"
+        }));
+    Agent::from_json(&json.to_string(), "test-shell.json").unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_no_answer_settles_says_what_to_do_and_refuses_one() {
+    let engine = start_agents("instead", [agent_that_can_be_signed_out()]);
+    let mut client = Client::connect(&engine.pipe).await.unwrap();
+    let id = spawn_shell(&mut client).await.id;
+    let view = poll_until(&mut client, &id, "the prompt", |v| {
+        v.session.status == Status::Idle
+    })
+    .await;
+    assert_eq!(view.session.instead, None);
+
+    let send = |text: &str| Request::SendText {
+        id: id.clone(),
+        text: text.into(),
+    };
+    client.call(send("echo signed out\r")).await.unwrap();
+    let view = poll_until(&mut client, &id, "the sign-in notice", |v| {
+        v.session.status == Status::NeedsYou
+    })
+    .await;
+    assert_eq!(view.session.instead.as_deref(), Some("sign in first"));
+
+    for approve in [true, false] {
+        let id = id.clone();
+        match client.call(Request::Respond { id, approve }).await {
+            Err(ClientError::Rpc(error)) => {
+                assert_eq!(error.code, ErrorCode::BadRequest);
+                assert!(error.message.contains("sign in first"), "{}", error.message);
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    // Dealt with, it is an ordinary session again.
+    let clear = if cfg!(windows) { "cls\r" } else { "clear\r" };
+    client.call(send(clear)).await.unwrap();
+    let view = poll_until(&mut client, &id, "a clean prompt", |v| {
+        v.session.status == Status::Idle
+    })
+    .await;
+    assert_eq!(view.session.instead, None);
+    client
+        .call(Request::Respond { id, approve: true })
+        .await
+        .unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn respond_to_an_unknown_session_is_an_unknown_session_error() {
     let engine = start("respond-missing");
