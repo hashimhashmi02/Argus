@@ -66,7 +66,7 @@ A specific version, or to uninstall (your session history in
 `%LOCALAPPDATA%\Argus` stays unless you add `-Purge`):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.3.1
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hashimhashmi02/Argus/main/install.ps1))) -Version 0.3.2
 ```
 
 ```powershell
@@ -92,7 +92,7 @@ To build the same zip a release ships, and install from it:
 ```
 
 ```powershell
-.\install.ps1 -FromZip dist\argus-0.3.1-x86_64-pc-windows-msvc.zip
+.\install.ps1 -FromZip dist\argus-0.3.2-x86_64-pc-windows-msvc.zip
 ```
 
 A release is that zip and its `SHA256SUMS`, published under a version tag that
@@ -102,7 +102,7 @@ a clean runner and publishes it, and refuses a tag that disagrees with
 `Cargo.toml`.
 
 ```powershell
-git tag v0.3.1; git push origin v0.3.1
+git tag v0.3.2; git push origin v0.3.2
 ```
 
 Then the npm package, whose version must match. It downloads that release
@@ -119,7 +119,7 @@ npm publish
 To try the npm package against a local build first, point it at the zip:
 
 ```powershell
-$env:ARGUS_ZIP = "$PWD\dist\argus-0.3.1-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
+$env:ARGUS_ZIP = "$PWD\dist\argus-0.3.2-x86_64-pc-windows-msvc.zip"; npm install -g .\npm
 ```
 
 ### The desktop app

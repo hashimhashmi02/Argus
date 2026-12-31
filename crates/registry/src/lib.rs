@@ -399,7 +399,14 @@ mod tests {
 
     #[test]
     fn ids_are_eight_hex_characters_and_do_not_repeat() {
-        let ids: std::collections::HashSet<String> = (0..10_000).map(|i| short_id(i, 0)).collect();
+        // Through the registry, which draws again when an id is taken. The ids
+        // alone make no such promise: among ten thousand random 32-bit numbers
+        // two are the same about once in 86 tries, and this test used to fail
+        // that often.
+        let registry = Registry::new();
+        let ids: std::collections::HashSet<String> = (0..10_000)
+            .map(|_| registry.insert("test", None, None, None, ()))
+            .collect();
         assert_eq!(ids.len(), 10_000);
         for id in &ids {
             assert_eq!(id.len(), 8);
