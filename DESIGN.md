@@ -377,8 +377,8 @@ v2.1.142, driven by `send --wait`:
 NEEDS YOU used to mean "asking a yes or no question", and every client offered the
 two answers. A signed-out Claude Code broke that. It needs a person as much as any
 question does, and Enter at its empty input box does nothing, so the window showed
-`approve? y n` with two keys that did nothing and `argus-cli approve` said it had
-worked.
+`approve? y n` with two keys that did nothing and `argus-cli approve` reported
+success.
 
 So a rule can carry `instead`: what the person has to do, in words. One field answers
 both questions a client has, whether to offer `y` and `n` and what to say if not, and
