@@ -1,7 +1,7 @@
 # Real Claude Code screens
 
 Each file is one emulated screen of Claude Code 2.1.142, captured through Argus
-itself (`argus-cli screen`) at 120x30, one row per line. They are the evidence
+itself (`argus-cli screen`) at 120x30 unless the table says otherwise, one row per line. They are the evidence
 the rules in `manifests/claude-code.json` are tested against. A rule that only
 passes against a screen someone typed from memory has not been tested.
 
