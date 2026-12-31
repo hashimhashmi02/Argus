@@ -585,6 +585,43 @@ async fn send_and_wait_comes_back_when_the_work_is_done_not_before() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_option_after_the_text_is_refused_rather_than_typed() {
+    let engine = start("cli-send-options");
+    let pipe = &engine.pipe;
+    let id = spawn(pipe).await;
+    cli(pipe, &["wait", &id, "--timeout", "20"]).await;
+
+    for misplaced in [
+        &["echo", "typed-by-mistake", "--wait"][..],
+        &["echo typed-by-mistake", "--timeout=5"],
+        // One of the options every command has.
+        &["echo", "typed-by-mistake", "--json"],
+    ] {
+        let refused = cli(pipe, &[&["send", &id][..], misplaced].concat()).await;
+        assert_eq!(refused.status.code(), Some(2), "{misplaced:?}");
+        let option = misplaced.last().unwrap();
+        assert!(stderr(&refused).contains(option), "{}", stderr(&refused));
+    }
+
+    // All of these say plainly that the words are to be typed.
+    for (typed, expected) in [
+        (&["echo", "a", "--release"][..], "a --release"),
+        (&["echo b --wait"], "b --wait"),
+        (&["--", "echo", "c", "--wait"], "c --wait"),
+    ] {
+        let sent = cli(pipe, &[&["send", &id][..], typed].concat()).await;
+        assert!(sent.status.success(), "{}", stderr(&sent));
+        poll(pipe, &["screen", &id], expected, |text| {
+            text.lines().any(|line| line.trim() == expected)
+        })
+        .await;
+    }
+    let screen = stdout(&cli(pipe, &["screen", &id]).await);
+    assert!(!screen.contains("typed-by-mistake"), "{screen}");
+    cli(pipe, &["kill", &id]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn approve_and_wait_does_not_take_the_old_question_for_a_new_one() {
     let engine = start("cli-approve-wait");
     let pipe = &engine.pipe;

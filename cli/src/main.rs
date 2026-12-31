@@ -34,7 +34,8 @@ use argus_control_server::{
 };
 use argus_launcher::EngineLauncher;
 use argus_protocol::{ErrorCode, Reply, Request, RpcError, SessionInfo, WatchEvent};
-use clap::{Parser, Subcommand};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser, Subcommand};
 
 mod render;
 mod wait;
@@ -108,7 +109,7 @@ enum Command {
     /// Type into a session.
     ///
     /// The words are joined with spaces and followed by Enter, so
-    /// `send 3f echo hello` runs `echo hello`.
+    /// `send 3f echo hello` runs `echo hello`. Options go before the text.
     Send {
         /// Session id, or any prefix naming exactly one session.
         id: String,
@@ -337,6 +338,51 @@ enum Outcome {
     Waited(Verdict, Box<SessionInfo>),
     /// A watch, already written out as it arrived.
     Streamed,
+}
+
+/// The first of `send`'s own options found in the text it was given to type.
+///
+/// Everything from the first word on is text, so `send 3f cargo test --release`
+/// needs no quotes. It also means a `--wait` written last, where most commands
+/// take one, would be typed at the agent, and the command would return at once
+/// having waited for nothing. Nobody finds that out from the exit code.
+///
+/// The list comes from the parser, so an option added to `send` is covered.
+/// `--help` is left out: `send 3f cargo --help` can only mean one thing.
+fn option_in_text(text: &[String]) -> Option<&str> {
+    let mut cli = Cli::command();
+    // Hands `--pipe` and `--json` down to the subcommands.
+    cli.build();
+    let send = cli.find_subcommand("send")?;
+    text.iter().map(String::as_str).find(|word| {
+        let name = word
+            .strip_prefix("--")
+            .map(|rest| rest.split_once('=').map_or(rest, |(name, _)| name));
+        name.is_some_and(|name| {
+            name != "help" && send.get_arguments().any(|arg| arg.get_long() == Some(name))
+        })
+    })
+}
+
+/// Refuse a command line that parses and cannot mean what it says.
+///
+/// `escaped` is whether it had a `--`, the usual way to say that what follows is
+/// to be taken as it is.
+fn check(cli: &Cli, escaped: bool) -> Result<(), clap::Error> {
+    if let Command::Send { id, text, .. } = &cli.command
+        && !escaped
+        && let Some(option) = option_in_text(text)
+    {
+        return Err(Cli::command().error(
+            ErrorKind::ArgumentConflict,
+            format!(
+                "`{option}` comes after the text, so it would be typed into the session\n\n  \
+                 To use it, put it first:  argus-cli send {id} {option} ...\n  \
+                 To type it, quote the text, or put `--` before it"
+            ),
+        ));
+    }
+    Ok(())
 }
 
 impl Command {
@@ -721,6 +767,9 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Err(error) = check(&cli, std::env::args_os().any(|arg| arg == "--")) {
+        error.exit();
+    }
     match run(cli).await {
         Ok(code) => code,
         Err(error) => {
