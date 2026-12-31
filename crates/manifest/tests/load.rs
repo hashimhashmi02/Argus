@@ -450,6 +450,13 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         // everything until a person signs in.
         ("signed-out", Status::NeedsYou, "signed-out"),
         ("question-menu", Status::NeedsYou, "numbered-choice"),
+        // With a task list under them. The list pushed the question's first
+        // option out of the last twenty lines, and Claude waiting for an answer
+        // read as working.
+        ("question-menu-tasks", Status::NeedsYou, "numbered-choice"),
+        ("permission-tasks", Status::NeedsYou, "permission-prompt"),
+        // Sixty columns wide, where the question takes two lines.
+        ("permission-narrow", Status::NeedsYou, "permission-prompt"),
         // Text that only looks like a prompt: a numbered list in what the user
         // typed, and a question in what Claude answered. Neither is waiting on
         // anyone, and both rang the bell before the rules required a dialog's
@@ -812,6 +819,22 @@ fn claudes_finished_marker_is_not_mistaken_for_the_spinner() {
             Some(Status::Idle),
             "summary {summary:?}: {:?}",
             matched.rule
+        );
+    }
+}
+
+#[test]
+fn a_dialog_with_the_conversation_going_on_below_it_is_over() {
+    // Whatever else is on the screen, nobody is being asked anything.
+    let dialog = claude_code_screen("permission-tasks");
+    assert_eq!(claude().classify(&dialog).status, Some(Status::NeedsYou));
+
+    for since in ["● Done.", "⏺ Done.", "❯ Next, the tests."] {
+        let screen = [dialog.clone(), claude_bottom(&[since], "❯")].concat();
+        assert_eq!(
+            claude().classify(&screen).status,
+            Some(Status::Idle),
+            "{since}"
         );
     }
 }

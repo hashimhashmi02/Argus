@@ -20,6 +20,9 @@ How each was reached:
 | `idle-after-deny` | `argus-cli deny` on that prompt: cancelled, nothing created |
 | `signed-out` | Sent a prompt on a machine whose Claude Code login had expired |
 | `question-menu` | Asked to use its AskUserQuestion tool: a multiple-choice question |
+| `question-menu-tasks` | The same with four options, during a turn with a task list. 50 rows |
+| `permission-tasks` | The file-write prompt during a turn with a task list. 50 rows |
+| `permission-narrow` | The same in a terminal 60 columns wide, where the question wraps |
 | `idle-numbered-prompt-echoed` | Sent a prompt that starts `1.`; answered, idle, the prompt still on screen |
 | `idle-question-in-reply` | Asked to reply with a question; answered, idle, the question on screen |
 

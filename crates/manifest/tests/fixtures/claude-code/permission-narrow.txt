@@ -1,0 +1,30 @@
+
+✻ Worked for 2s
+
+❯ Use the Write tool to create
+  notes-about-a-rather-long-file-name.txt containing the
+  word gamma.
+
+● Write(notes-about-a-rather-long-file-name.txt)
+
+────────────────────────────────────────────────────────────
+ Create file
+ notes-about-a-rather-long-file-name.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 gamma
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create
+ notes-about-a-rather-long-file-name.txt?
+ ❯ 1. Yes
+   2. Yes, allow all edits during this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+
+· Write the file… (1s · ↓ 119 tokens)
+  ⎿  ◼ Write the file
+     ◻ Count to one
+     ◻ Count to two
+     ◻ Count to three
+     ◻ Count to four
+      … +3 pending
