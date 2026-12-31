@@ -77,6 +77,11 @@ export function blocked(s: SessionInfo): boolean {
   return s.status === "needs_you";
 }
 
+/** Needs you, and `y` or `n` will do. Signing in, for one, takes more than that. */
+export function answerable(s: SessionInfo): boolean {
+  return blocked(s) && s.instead === undefined;
+}
+
 /**
  * The arrangement, named after the tmux layouts it copies.
  *

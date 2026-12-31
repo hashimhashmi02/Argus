@@ -824,6 +824,10 @@ fn a_signed_out_claude_needs_you_until_something_else_happens() {
     let matched = claude().classify(&claude_bottom(&refused, "❯"));
     assert_eq!(matched.status, Some(Status::NeedsYou));
     assert_eq!(matched.rule.as_deref(), Some("signed-out"));
+    // Enter does nothing at an empty input box, so there is nothing to approve.
+    let instead = claude().instead("signed-out").map(str::to_owned);
+    assert_eq!(instead.as_deref(), Some("run /login in this session"));
+    assert_eq!(claude().instead("permission-prompt"), None);
 
     // The refusal stays on screen after it stops being true. What was sent next
     // is what says so.
@@ -1161,4 +1165,30 @@ fn the_shipped_shell_manifest_starts_on_every_platform_argus_supports() {
         agent.available_here(),
         "including the one running this test"
     );
+}
+
+// ---- prompts that a yes or a no does not settle -----------------------------
+
+#[test]
+fn a_rule_can_say_what_to_do_instead_of_answering() {
+    let agent = Agent::from_json(
+        r#"{
+          "id": "test",
+          "display_name": "Test",
+          "launch": { "program": "test" },
+          "rules": [
+            { "name": "asks", "status": "needs_you", "pattern": "ok\\?" },
+            { "name": "signed-out", "status": "needs_you", "pattern": "login", "instead": "sign in" },
+            { "name": "idle", "status": "idle", "pattern": ">", "instead": "relax" }
+          ]
+        }"#,
+        "test.json",
+    )
+    .expect("should load");
+
+    assert_eq!(agent.instead("signed-out"), Some("sign in"));
+    assert_eq!(agent.instead("asks"), None);
+    // Nothing is being asked of anyone, so there is nothing to do instead.
+    assert_eq!(agent.instead("idle"), None);
+    assert_eq!(agent.instead("no-such-rule"), None);
 }

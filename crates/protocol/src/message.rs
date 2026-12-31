@@ -300,6 +300,14 @@ pub struct SessionInfo {
     /// decided it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
+    /// What the person has to do, when the session needs them and
+    /// [`Request::Respond`] would be refused because neither answer settles it.
+    ///
+    /// Present is what tells a client not to offer a yes and a no. Additive,
+    /// like `status_for_ms`: an older client goes on offering them, and is told
+    /// this in the refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

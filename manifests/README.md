@@ -134,6 +134,9 @@ illegal in a JSON string without an awkward unicode escape.
   compile errors, not silent misbehaviour. The trade is that matching is linear
   in the input, so a pathological rule cannot hang the daemon — which matters
   when the patterns are user-editable.
+- `instead` — optional, for a `needs_you` that a yes or a no does not settle: what the
+  person has to do, as an instruction (`"run /login in this session"`). It is shown
+  where the window would offer `y` and `n`, and `approve` and `deny` are refused with it.
 - `priority` — highest wins when several rules match. Ties go to the earlier rule
   in the file.
 - `region` — `"screen"` (default) or `{ "last_lines": N }`. Prompts live at the
@@ -186,7 +189,7 @@ as test fixtures in `crates/manifest/tests/fixtures/claude-code/`:
 |---|---|
 | `input-box-idle` | Verified. The input box is a `❯` or `>` line between two horizontal rules, with or without a greyed-out suggested prompt in it. |
 | `busy-spinner` | Verified. The spinner is a glyph and some text ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. The text is not always one word: six of Claude Code's 187 verbs are like `Dilly-dallying`, and `spinnerVerbs` in its settings takes any phrase. |
-| `signed-out` | Verified on an expired login (`Please run /login`). Claude Code sits at its input box and refuses everything until a person signs in, so this is NEEDS YOU and not idle. It holds only while the refusal is the last thing above the input box. Signing in is up to you: `approve` and `deny` do nothing here. |
+| `signed-out` | Verified on an expired login (`Please run /login`). Claude Code sits at its input box and refuses everything until a person signs in, so this is NEEDS YOU and not idle. It holds only while the refusal is the last thing above the input box. Enter does nothing at an empty input box, so it has an `instead`. |
 | `permission-prompt` | Verified on the file-write prompt (`Do you want to create hello.txt?`) and the shell-command prompt (`Do you want to proceed?`). `approve` (Enter) picks "1. Yes"; `deny` (Esc) cancels. |
 | `numbered-choice` | Verified on the AskUserQuestion menu (`> 1. Red`). |
 | `trust-prompt` | **Not seen live.** Claude Code showed no trust dialog on the capturing machine, even in a new git repository with a project `.mcp.json`, so the pattern is still the documented question. |

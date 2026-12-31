@@ -8,7 +8,16 @@ import {
 import { api, isUiError, type SessionInfo } from "./api";
 import { usePolling } from "./usePolling";
 import { count, finished } from "./format";
-import { blocked, layout, layoutKey, morph, reduceView, type Action, type View } from "./layout";
+import {
+  answerable,
+  blocked,
+  layout,
+  layoutKey,
+  morph,
+  reduceView,
+  type Action,
+  type View,
+} from "./layout";
 import { Pane, type TerminalHooks } from "./components/Pane";
 import type { TerminalControl } from "./components/Terminal";
 import {
@@ -110,9 +119,10 @@ export default function App() {
       if (!allowed) return;
       for (const s of fresh) {
         const where = s.branch ? ` on ${s.branch}` : "";
+        const prompt = s.rule ? `Waiting on a prompt (${s.rule}).` : "Waiting on a prompt.";
         sendNotification({
           title: `${list.indexOf(s)}:${s.agent}${where} needs you`,
-          body: s.rule ? `Waiting on a prompt (${s.rule}).` : "Waiting on a prompt.",
+          body: s.instead ? `To do: ${s.instead}.` : prompt,
         });
       }
     })().catch(() => {});
@@ -122,10 +132,10 @@ export default function App() {
   // screen for a moment: a key pressed as a bell moves you must not answer a
   // question you never saw.
   const armedAt = useRef(0);
-  const currentBlocked = currentSession !== undefined && blocked(currentSession);
+  const currentAsks = currentSession !== undefined && answerable(currentSession);
   useEffect(() => {
     armedAt.current = performance.now();
-  }, [current, currentBlocked]);
+  }, [current, currentAsks]);
 
   // An answer is pending until the engine reports a new status, or for a few
   // seconds, after which the prompt comes back so a lost keystroke is visible.
@@ -316,7 +326,7 @@ export default function App() {
 
   // The key typed after the terminal's prefix (Ctrl+B), as tmux binds them.
   const prefixCommand = (key: string) => {
-    if ((key === "y" || key === "n") && currentSession && currentBlocked) {
+    if ((key === "y" || key === "n") && currentSession && currentAsks) {
       // A deliberate two-key chord, so no arming delay -- and the keyboard
       // stays in the terminal.
       if (!pending(currentSession)) respond(currentSession.id, key === "y");
@@ -397,7 +407,7 @@ export default function App() {
         apply({ type: "cycle", by: 1 });
       } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
         apply({ type: "cycle", by: -1 });
-      } else if ((e.key === "y" || e.key === "n") && currentSession && currentBlocked) {
+      } else if ((e.key === "y" || e.key === "n") && currentSession && currentAsks) {
         if (pending(currentSession) || performance.now() - armedAt.current < ARM_MS) return;
         respond(currentSession.id, e.key === "y");
       } else if (e.key === "c") {
@@ -434,7 +444,7 @@ export default function App() {
   // Screen readers hear the bell too.
   const announce = list
     .filter(blocked)
-    .map((s) => `${list.indexOf(s)} ${s.agent} needs you`)
+    .map((s) => `${list.indexOf(s)} ${s.agent} needs you${s.instead ? `: ${s.instead}` : ""}`)
     .join(". ");
 
   const arrangement = layout(view);

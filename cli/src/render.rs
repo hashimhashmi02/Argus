@@ -137,6 +137,16 @@ pub fn session_table(sessions: &[SessionInfo]) -> String {
         out.push_str(line.join("  ").trim_end());
         out.push('\n');
     }
+    // Below the table rather than in it: a sentence in a column would push every
+    // other row off the side of the terminal.
+    let to_do: Vec<String> = sessions
+        .iter()
+        .filter_map(|s| Some(format!("{}: {}\n", s.id, s.instead.as_ref()?)))
+        .collect();
+    if !to_do.is_empty() {
+        out.push('\n');
+        out.extend(to_do);
+    }
     if sessions.iter().any(|s| s.resumable) {
         out.push_str("\n* can be resumed with `argus-cli resume <id>`\n");
     }
@@ -218,6 +228,9 @@ pub fn session_line(s: &SessionInfo) -> String {
     if let Some(rule) = &s.rule {
         line.push_str(&format!("  (rule: {rule})"));
     }
+    if let Some(instead) = &s.instead {
+        line.push_str(&format!("  -- {instead}"));
+    }
     if let (Some(branch), Some(cwd)) = (&s.branch, &s.cwd) {
         line.push_str(&format!("  on {branch} in {cwd}"));
     }
@@ -269,6 +282,7 @@ mod tests {
             since_ms: 0,
             status_for_ms: for_secs * 1000,
             rule: None,
+            instead: None,
             pid: Some(100),
             exit_code: None,
             lost: false,
@@ -285,6 +299,21 @@ mod tests {
             display_name: "Shell".into(),
             available,
         }
+    }
+
+    #[test]
+    fn a_session_an_answer_will_not_settle_says_what_will() {
+        let asking = info("aaaa1111", Status::NeedsYou, 5);
+        let signed_out = SessionInfo {
+            instead: Some("sign in".into()),
+            ..info("bbbb2222", Status::NeedsYou, 5)
+        };
+        assert!(!session_line(&asking).contains("--"));
+        assert!(session_line(&signed_out).ends_with("-- sign in"));
+
+        let table = session_table(&[asking, signed_out]);
+        assert!(table.ends_with("\n\nbbbb2222: sign in\n"), "{table}");
+        assert!(!table.contains("aaaa1111:"), "{table}");
     }
 
     #[test]

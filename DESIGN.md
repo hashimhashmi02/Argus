@@ -366,13 +366,29 @@ v2.1.142, driven by `send --wait`:
   project's settings pins the verb, which turned one turn in thirty into every turn.
 - The login on that machine had expired. Every prompt was refused within three
   seconds and the session went back to its input box, so the wait reported `idle` and
-  exited 0. It is now NEEDS YOU. The window still offers `y` and `n` for it, as it does
-  for everything that needs you; they do nothing, and the rule's name in the pane's
-  header is what says why.
+  exited 0. It is now NEEDS YOU, and says what to do ([below](#prompts-that-no-answer-settles)).
 - `send 3f "..." --wait` typed `--wait` at the agent. Everything after the first word
   of text is text, so that `send 3f cargo test --release` needs no quotes. `send` now
   refuses its own options there. It does not honour them, because `--json` or
   `--timeout` in that position may well belong to the command being typed.
+
+### Prompts that no answer settles
+
+NEEDS YOU used to mean "asking a yes or no question", and every client offered the
+two answers. A signed-out Claude Code broke that. It needs a person as much as any
+question does, and Enter at its empty input box does nothing, so the window showed
+`approve? y n` with two keys that did nothing and `argus-cli approve` reported
+success.
+
+So a rule can carry `instead`: what the person has to do, in words. One field answers
+both questions a client has, whether to offer `y` and `n` and what to say if not, and
+they cannot disagree. A fifth status would have been the other way to do it. It would
+also have needed every client to learn it, to say "a person has to act", which
+NEEDS YOU says already.
+
+The engine refuses the answer as well as announcing it. A client may be older than the
+field, or may have looked just before the screen changed, and a "done" for a key that
+does nothing leaves it waiting for a result.
 
 ### Why a named pipe
 
@@ -1074,6 +1090,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 22 | `wait`, and `--wait` on `send`, `approve` and `deny`, so a script can follow an agent | **done** |
 | 23 | `argus-cli start`: the engine in the background without a window, from one shared launcher | **done** |
 | 24 | Waiting tried against real Claude Code: any spinner text counts as work, an expired login needs you, and `send` refuses options it would have typed | **done** |
+| 25 | A prompt that no answer settles says what to do, in place of a `y` and an `n` that do nothing | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.

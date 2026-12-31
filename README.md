@@ -270,7 +270,8 @@ says so.
 it gets there, 4 when `--timeout` runs out, 1 if the session finishes first.
 
 Stopping is not succeeding. `NEEDS YOU` with `(rule: signed-out)` means Claude Code
-refused the prompt because its login has expired: run `/login` in that session.
+refused the prompt because its login has expired. The line also says what to do about
+it, `-- run /login in this session`, and `approve` and `deny` are refused with the same.
 
 An agent is only seen to be working if its [manifest](manifests/README.md) has a
 rule for it. The two that ship do.

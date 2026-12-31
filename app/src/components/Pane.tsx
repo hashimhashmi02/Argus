@@ -128,7 +128,9 @@ export function Pane(props: Props) {
 
       {bell && (
         <div className="pane-prompt" onDoubleClick={(e) => e.stopPropagation()}>
-          {answered ? (
+          {s.instead !== undefined ? (
+            <span>{s.instead}</span>
+          ) : answered ? (
             <span>answer sent, waiting for {s.agent}</span>
           ) : (
             <>

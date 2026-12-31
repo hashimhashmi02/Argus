@@ -36,6 +36,7 @@ impl Handler for Counting {
                     since_ms: 0,
                     status_for_ms: 0,
                     rule: None,
+                    instead: None,
                     pid: None,
                     exit_code: None,
                     lost: false,
