@@ -448,6 +448,11 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         ),
         ("idle-after-approve", Status::Idle, "input-box-idle"),
         ("idle-with-suggestion", Status::Idle, "input-box-idle"),
+        // Nine lines typed and not sent, which put the top of the box out of the
+        // last eight; and a session with a name, which is written into the top
+        // of the box. Both read as working for good.
+        ("idle-long-draft", Status::Idle, "input-box-idle"),
+        ("idle-renamed", Status::Idle, "input-box-idle"),
         ("permission-bash", Status::NeedsYou, "permission-prompt"),
         ("idle-after-deny", Status::Idle, "input-box-idle"),
         // At its input box, which is all `idle` looks for, but it will refuse

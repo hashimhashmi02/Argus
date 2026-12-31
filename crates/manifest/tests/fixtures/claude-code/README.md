@@ -18,6 +18,8 @@ How each was reached:
 | `permission-create-file` | Asked to create `hello.txt`: the file-write prompt |
 | `idle-after-approve` | `argus-cli approve` on that prompt: the file was written |
 | `idle-with-suggestion` | Idle, with Claude Code's suggested next prompt greyed into the input box |
+| `idle-long-draft` | A turn that ended while nine lines sat unsent in the input box. 50 rows |
+| `idle-renamed` | Answered and idle after `/rename probe-name`, in plan mode. 40 rows |
 | `permission-bash` | Asked to run `mkdir probe-dir`: the shell-command prompt |
 | `idle-after-deny` | `argus-cli deny` on that prompt: cancelled, nothing created |
 | `signed-out` | Sent a prompt on a machine whose Claude Code login had expired |
