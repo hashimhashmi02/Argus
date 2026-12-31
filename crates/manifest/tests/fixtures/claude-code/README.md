@@ -11,6 +11,8 @@ How each was reached:
 |---|---|
 | `idle-welcome` | A fresh session in a new folder, settled at its input box |
 | `working-spinner` | Asked to create a file; thinking, spinner running |
+| `working-spinner-hyphen` | The same moment with the verb `Dilly-dallying`, chosen through `spinnerVerbs` in the project's settings. It is one of Claude Code's own |
+| `working-spinner-words` | The same, with a phrase a user could have put there: `Running the tests` |
 | `permission-create-file` | Asked to create `hello.txt`: the file-write prompt |
 | `idle-after-approve` | `argus-cli approve` on that prompt: the file was written |
 | `idle-with-suggestion` | Idle, with Claude Code's suggested next prompt greyed into the input box |

@@ -432,6 +432,11 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
     let expected = [
         ("idle-welcome", Status::Idle, "input-box-idle"),
         ("working-spinner", Status::Working, "busy-spinner"),
+        // Not every verb is one plain word. Six of the 187 have a hyphen or an
+        // apostrophe, and a user can put whole phrases in their settings. Both
+        // of these read as idle for as long as Claude worked.
+        ("working-spinner-hyphen", Status::Working, "busy-spinner"),
+        ("working-spinner-words", Status::Working, "busy-spinner"),
         (
             "permission-create-file",
             Status::NeedsYou,
