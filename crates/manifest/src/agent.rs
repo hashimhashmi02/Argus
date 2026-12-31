@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use argus_reducer::ScreenMatch;
+use argus_reducer::{ScreenMatch, Status};
 use regex::Regex;
 
 use crate::error::ManifestError;
