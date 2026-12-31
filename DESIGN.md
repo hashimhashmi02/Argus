@@ -751,7 +751,7 @@ talking and left it alone, to exit a moment later. It now waits until nothing an
 
 A release is **one zip**, built by `scripts/package.ps1` and published by the
 `Release` workflow when a tag matching the workspace version is pushed
-(`git tag v0.3.0 && git push origin v0.3.0`); a tag that disagrees with
+(`git tag v0.3.1 && git push origin v0.3.1`); a tag that disagrees with
 `Cargo.toml` fails the run before anything is built. The same workflow builds
 the zip without publishing on a pull request that touches the packaging. It
 holds `Argus.exe`
