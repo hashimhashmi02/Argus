@@ -216,6 +216,19 @@ impl Agent {
         Some(launch.args.iter().chain(extra).map(fill).collect())
     }
 
+    /// What to do about a session that needs somebody because of `rule`, if
+    /// approving or denying would not settle it.
+    ///
+    /// Looked up by name so that a status can be explained from a session's
+    /// record alone, without its screen.
+    pub fn instead(&self, rule: &str) -> Option<&str> {
+        self.rules
+            .iter()
+            .find(|compiled| compiled.rule.name == rule)
+            .filter(|compiled| compiled.rule.status == Status::NeedsYou)
+            .and_then(|compiled| compiled.rule.instead.as_deref())
+    }
+
     /// Classify a screen.
     ///
     /// Takes plain lines rather than a `Screen`, which keeps this crate free of

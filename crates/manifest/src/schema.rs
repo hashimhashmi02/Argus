@@ -290,6 +290,16 @@ pub struct ScreenRule {
     /// Scoping the rule costs a key; guessing costs a wrong status.
     #[serde(default)]
     pub only_on: Vec<String>,
+
+    /// What the person has to do, for a `needs_you` that approving or denying
+    /// cannot settle. Omitted means it is a question `keys` can answer.
+    ///
+    /// An agent that has been signed out needs somebody every bit as much as one
+    /// asking a question, but Enter does nothing for it. Without this, every
+    /// client would offer a yes and a no that both do nothing. Written for the
+    /// person, as an instruction: "run /login in this session".
+    #[serde(default)]
+    pub instead: Option<String>,
 }
 
 impl ScreenRule {

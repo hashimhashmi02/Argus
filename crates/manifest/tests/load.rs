@@ -1162,3 +1162,29 @@ fn the_shipped_shell_manifest_starts_on_every_platform_argus_supports() {
         "including the one running this test"
     );
 }
+
+// ---- prompts that a yes or a no does not settle -----------------------------
+
+#[test]
+fn a_rule_can_say_what_to_do_instead_of_answering() {
+    let agent = Agent::from_json(
+        r#"{
+          "id": "test",
+          "display_name": "Test",
+          "launch": { "program": "test" },
+          "rules": [
+            { "name": "asks", "status": "needs_you", "pattern": "ok\\?" },
+            { "name": "signed-out", "status": "needs_you", "pattern": "login", "instead": "sign in" },
+            { "name": "idle", "status": "idle", "pattern": ">", "instead": "relax" }
+          ]
+        }"#,
+        "test.json",
+    )
+    .expect("should load");
+
+    assert_eq!(agent.instead("signed-out"), Some("sign in"));
+    assert_eq!(agent.instead("asks"), None);
+    // Nothing is being asked of anyone, so there is nothing to do instead.
+    assert_eq!(agent.instead("idle"), None);
+    assert_eq!(agent.instead("no-such-rule"), None);
+}
