@@ -403,7 +403,7 @@ fn every_shipped_manifest_loads() {
 fn the_claude_code_manifest_classifies_a_busy_screen() {
     let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
 
-    let screen = ["", "* Thinking... (3s - esc to interrupt)", ""];
+    let screen = ["", "* Thinking… (3s · ↓ 12 tokens)", ""];
 
     let matched = agent.classify(&screen);
     assert_eq!(matched.status, Some(Status::Working));
@@ -437,6 +437,10 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         // of these read as idle for as long as Claude worked.
         ("working-spinner-hyphen", Status::Working, "busy-spinner"),
         ("working-spinner-words", Status::Working, "busy-spinner"),
+        // A task list and queued messages, or a task list and one more status
+        // line, put the spinner more than twelve lines up.
+        ("working-tasks-queued", Status::Working, "busy-spinner"),
+        ("working-tasks-plan-mode", Status::Working, "busy-spinner"),
         (
             "permission-create-file",
             Status::NeedsYou,
@@ -444,12 +448,26 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         ),
         ("idle-after-approve", Status::Idle, "input-box-idle"),
         ("idle-with-suggestion", Status::Idle, "input-box-idle"),
+        // Nine lines typed and not sent, which put the top of the box out of the
+        // last eight; and a session with a name, which is written into the top
+        // of the box. Both read as working for good.
+        ("idle-long-draft", Status::Idle, "input-box-idle"),
+        ("idle-renamed", Status::Idle, "input-box-idle"),
         ("permission-bash", Status::NeedsYou, "permission-prompt"),
         ("idle-after-deny", Status::Idle, "input-box-idle"),
         // At its input box, which is all `idle` looks for, but it will refuse
         // everything until a person signs in.
         ("signed-out", Status::NeedsYou, "signed-out"),
         ("question-menu", Status::NeedsYou, "numbered-choice"),
+        // With a task list under them. The list pushed the question's first
+        // option out of the last twenty lines, and Claude waiting for an answer
+        // read as working.
+        ("question-menu-tasks", Status::NeedsYou, "numbered-choice"),
+        ("permission-tasks", Status::NeedsYou, "permission-prompt"),
+        // No "Esc to cancel" on this one, so it read as idle.
+        ("plan-approval", Status::NeedsYou, "plan-approval"),
+        // Sixty columns wide, where the question takes two lines.
+        ("permission-narrow", Status::NeedsYou, "permission-prompt"),
         // Text that only looks like a prompt: a numbered list in what the user
         // typed, and a question in what Claude answered. Neither is waiting on
         // anyone, and both rang the bell before the rules required a dialog's
@@ -814,6 +832,59 @@ fn claudes_finished_marker_is_not_mistaken_for_the_spinner() {
             matched.rule
         );
     }
+}
+
+#[test]
+fn a_dialog_with_the_conversation_going_on_below_it_is_over() {
+    // Whatever else is on the screen, nobody is being asked anything.
+    let dialog = claude_code_screen("permission-tasks");
+    assert_eq!(claude().classify(&dialog).status, Some(Status::NeedsYou));
+
+    for since in ["● Done.", "⏺ Done.", "❯ Next, the tests."] {
+        let screen = [dialog.clone(), claude_bottom(&[since], "❯")].concat();
+        assert_eq!(
+            claude().classify(&screen).status,
+            Some(Status::Idle),
+            "{since}"
+        );
+    }
+}
+
+#[test]
+fn a_plan_is_not_approved_with_a_bare_yes() {
+    // Its first option is "Yes, auto-accept edits", which is what Enter would
+    // pick. That is a decision to make in front of the plan.
+    assert!(claude().instead("plan-approval").is_some());
+
+    let quoted = claude_bottom(&["● Would you like to proceed?"], "❯");
+    assert_eq!(claude().classify(&quoted).status, Some(Status::Idle));
+}
+
+#[test]
+fn a_spinner_left_behind_by_a_redraw_is_not_work() {
+    let screen = claude_bottom(&["✻ Considering… (3s)", "● Done.", "✻ Worked for 4s"], "❯");
+    assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
+}
+
+#[test]
+fn claude_explaining_how_to_interrupt_it_is_not_working() {
+    let screen = claude_bottom(&["● Press esc to interrupt me.", "✻ Worked for 1s"], "❯");
+    assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
+}
+
+#[test]
+fn the_trust_question_is_known_by_its_current_wording() {
+    // Not a capture: no folder on the machine these screens come from has ever
+    // brought it up. The words are read out of the program, v2.1.142.
+    let screen = [
+        " Quick safety check: Is this a project you created or one you trust?",
+        " (Like your own code, a well-known open source project, or work from your team).",
+        "",
+        " ❯ 1. Yes, I trust this folder",
+        "   2. No, exit",
+    ];
+    let matched = claude().classify(&screen);
+    assert_eq!(matched.rule.as_deref(), Some("trust-prompt"));
 }
 
 const SIGNED_OUT: &str = "  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.";

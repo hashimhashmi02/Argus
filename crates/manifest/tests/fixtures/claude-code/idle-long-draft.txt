@@ -1,0 +1,49 @@
+
+● Five.
+
+● Six.
+
+● Seven.
+
+● Eight.
+
+● Done. One. Two. Three.
+
+✻ Sautéed for 16s
+
+❯ Use the Read tool on a.txt, then write a 120 word story about that word.
+
+  Read 1 file
+
+● Alpha
+
+  Alpha stood at the edge of the wilderness, first of his kind to venture beyond the settlement's walls. His name meant
+  beginning, and he carried that weight like stone. Each step forward was both triumph and terror—no guide to follow, no
+   path worn smooth by countless feet.
+
+  Behind him, others watched. They waited for his signal. Would he return victorious or vanish into shadow?
+
+  Alpha pressed forward through dense forest, muscles burning. When night fell, he built shelter from branches and moss.
+   When hunger came, he hunted. When doubt whispered at his resolve, he pushed harder.
+
+  Days blurred into weeks. Then one dawn, Alpha crested a ridge and beheld a vast valley untouched by human presence.
+  Fertile soil. Fresh water. Possibility.
+
+  He turned back, climbing through the forest toward home, carrying news that would change everything. Alpha had earned
+  his name.
+
+✻ Churned for 4s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ draft line 1
+  draft line 2
+  draft line 3
+  draft line 4
+  draft line 5
+  draft line 6
+  draft line 7
+  draft line 8
+  draft line 9
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k

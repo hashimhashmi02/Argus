@@ -21,44 +21,47 @@
     {
       "name": "permission-prompt",
       "status": "needs_you",
-      "pattern": "(?s)Do you want to [^\\n]*\\?.*Esc to cancel",
-      "priority": 100,
-      "region": { "last_lines": 16 }
+      "pattern": "(?s)Do\\s+you\\s+want\\s+to\\s[^?]*\\?.*Esc\\s+to\\s+cancel[^\\n]*(?:\\n(?:[^\\n❯>●⏺─][^\\n]*)?)*\\z",
+      "priority": 100
     },
     {
       "name": "trust-prompt",
       "status": "needs_you",
-      "pattern": "Do you trust the files in this folder\\?",
+      "pattern": "Do you trust the files in this folder\\?|Is\\s+this\\s+a\\s+project\\s+you\\s+created\\s+or\\s+one\\s+you\\s+trust\\?",
       "priority": 100,
-      "region": { "last_lines": 16 }
+      "region": { "last_lines": 24 }
+    },
+    {
+      "name": "plan-approval",
+      "status": "needs_you",
+      "pattern": "Would\\s+you\\s+like\\s+to\\s+proceed\\?[^\\n]*(?:\\n(?:[^\\n❯>●⏺─][^\\n]*)?)*\\z",
+      "priority": 95,
+      "instead": "choose how to carry out the plan, in this session"
     },
     {
       "name": "numbered-choice",
       "status": "needs_you",
-      "pattern": "(?ms)^[^\\n]*[>❯]\\s*\\d+\\.\\s+\\S.*Esc to cancel",
-      "priority": 90,
-      "region": { "last_lines": 20 }
+      "pattern": "(?ms)^[^\\n]*[>❯]\\s*\\d+\\.\\s+\\S.*Esc\\s+to\\s+cancel[^\\n]*(?:\\n(?:[^\\n❯>●⏺─][^\\n]*)?)*\\z",
+      "priority": 90
     },
     {
       "name": "busy-spinner",
       "status": "working",
-      "pattern": "esc to interrupt|(?m)^[✻✶✳✢✽·*] [^\\n…]+…",
-      "priority": 50,
-      "region": { "last_lines": 12 }
+      "pattern": "(?m)^[✻✶✳✢✽·*] [^\\n]+…[^\\n]*(?:\\n(?:─[^\\n]*\\n[>❯][^\\n]*|[^\\n❯>●⏺][^\\n]*)?)*\\z",
+      "priority": 50
     },
     {
       "name": "signed-out",
       "status": "needs_you",
-      "pattern": "(?m)⎿[^\\n]*Please run /login[^\\n]*\\n(?:[^\\n❯>●][^\\n]*\\n|\\n)*─{20,}\\n[>❯]",
+      "pattern": "(?m)⎿[^\\n]*Please run /login[^\\n]*\\n(?:[^\\n❯>●⏺─][^\\n]*\\n|\\n)*─{3,}[^\\n]*\\n[>❯]",
       "priority": 40,
       "instead": "run /login in this session"
     },
     {
       "name": "input-box-idle",
       "status": "idle",
-      "pattern": "(?m)^─{20,}\\n[>❯]",
-      "priority": 10,
-      "region": { "last_lines": 8 }
+      "pattern": "(?m)^─{3,}[^\\n]*\\n[>❯][^\\n]*\\n(?:[^\\n─][^\\n]*\\n|\\n)*─{20,}",
+      "priority": 10
     }
   ]
 }

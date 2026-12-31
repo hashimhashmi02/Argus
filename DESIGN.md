@@ -372,6 +372,29 @@ v2.1.142, driven by `send --wait`:
   refuses its own options there. It does not honour them, because `--json` or
   `--timeout` in that position may well belong to the command being typed.
 
+**Longer turns broke every rule that counted lines** (step 26). With a working login the
+same test went on to task lists, questions, plans and interruptions. Six screens were
+misread, and the first two are the failure this program exists to prevent, an agent
+waiting for a person who is not told:
+
+| On screen | Truth | Read as |
+|---|---|---|
+| a question with four options, a task list under it | needs you | working |
+| a plan waiting for approval | needs you | idle |
+| a task list and two queued messages | working | idle |
+| a task list in plan mode | working | idle |
+| a finished turn, nine unsent lines in the input box | idle | working, for good |
+| a finished turn in a session with a name | idle | working, for good |
+
+Four of them had one cause. The rules looked at the last 8, 12, 16 or 20 lines, numbers
+taken from the screens captured so far, and there is always something more to draw
+underneath. They now match to the end of the screen and name what may not come after: a
+question is over once the conversation or the input box is below it. That is stricter as
+well as longer, since a window also accepts a question that was answered three lines ago.
+
+A plan is NEEDS YOU without a `y`. Enter picks "Yes, auto-accept edits", and whoever
+presses `y` in a small tile has not agreed to that.
+
 ### Prompts that no answer settles
 
 NEEDS YOU used to mean "asking a yes or no question", and every client offered the
@@ -1091,6 +1114,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 23 | `argus-cli start`: the engine in the background without a window, from one shared launcher | **done** |
 | 24 | Waiting tried against real Claude Code: any spinner text counts as work, an expired login needs you, and `send` refuses options it would have typed | **done** |
 | 25 | A prompt that no answer settles says what to do, in place of a `y` and an `n` that do nothing | **done** |
+| 26 | Claude Code's rules go by what is below a prompt, not by how many lines up it is; plans are noticed | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.

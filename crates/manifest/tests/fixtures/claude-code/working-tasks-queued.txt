@@ -1,0 +1,49 @@
+
+● Two.
+
+● Three.
+
+● Four.
+
+● Five.
+
+● Six.
+
+● Seven.
+
+● Eight.
+
+● Nine.
+
+● Ten.
+
+● Eleven.
+
+● Twelve.
+
+● Done.
+
+✻ Cogitated for 19s
+
+❯ Make a new task list of eight tasks named Count to one up to Count to eight, then do them one at a time, marking each
+   in progress and then completed, saying the count in one short line each.
+
+● One.
+
+❯ Then say the word one.
+
+✶ Count to two… (6s · ↓ 786 tokens · thinking)
+  ⎿  ✔ Count to one
+     ◼ Count to two
+     ◻ Count to three
+     ◻ Count to four
+     ◻ Count to five
+      … +3 pending
+
+  ❯ Then say the word two.
+  ❯ Then say the word three.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k

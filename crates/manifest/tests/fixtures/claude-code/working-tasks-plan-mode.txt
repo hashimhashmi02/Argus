@@ -1,0 +1,40 @@
+
+
+✻ Worked for 2s
+
+❯ Use the Write tool to create notes-about-a-rather-long-file-name.txt containing the word gamma.
+
+● Write(notes-about-a-rather-long-file-name.txt)
+  ⎿  User rejected write to notes-about-a-rather-long-file-name.txt
+      1 gamma
+
+❯ Use the AskUserQuestion tool to ask me which colour I like: red or green.
+
+● User declined to answer questions
+  ⎿  · Which colour do you like? (Red / Green)
+
+❯ /clear
+
+● Waiting.
+
+✻ Cogitated for 1s
+
+❯ Plan how to add a third file c.txt containing gamma. Do not explore or ask questions; write a very short plan and
+  call ExitPlanMode right away.
+
+● Updated plan
+  ⎿  /plan to preview
+
+* Write the file… (6s · ↑ 230 tokens)
+  ⎿  ◼ Write the file
+     ◻ Count to one
+     ◻ Count to two
+     ◻ Count to three
+     ◻ Count to four
+      … +3 pending
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k
+  ⏸ plan mode on (shift+tab to cycle)

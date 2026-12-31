@@ -172,8 +172,20 @@ is the lowest priority, any real prompt still wins.
 still on screen, usually with a fresh prompt beneath it. A region of several
 lines will keep matching it and report NEEDS YOU long after the user replied. For
 a shell, `last_lines: 1` is right for every rule: only the last line of content
-says what it is doing. TUIs that draw their input box at the bottom need a few
-lines, but keep the region as tight as the prompt allows.
+says what it is doing.
+
+**For a TUI, say what is below instead of how far down.** No number of lines is
+right. Claude Code draws a task list, queued messages, tips and extra status lines
+under its questions and its spinner, and every fixed window that shipped here turned
+out too short for some of them (step 26). Match to the end of the screen and list what
+may *not* follow. A question is over once the conversation or the input box is below it:
+
+```
+Esc to cancel[^\n]*(?:\n(?:[^\n❯>●⏺─][^\n]*)?)*\z
+```
+
+That reads: the footer, then only lines that do not start like a prompt, a reply or a
+rule, up to the end.
 
 ## A note on the patterns shipped here
 
@@ -187,12 +199,13 @@ as test fixtures in `crates/manifest/tests/fixtures/claude-code/`:
 
 | Rule | Status |
 |---|---|
-| `input-box-idle` | Verified. The input box is a `❯` or `>` line between two horizontal rules, with or without a greyed-out suggested prompt in it. |
-| `busy-spinner` | Verified. The spinner is a glyph and some text ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. The text is not always one word: six of Claude Code's 187 verbs are like `Dilly-dallying`, and `spinnerVerbs` in its settings takes any phrase. |
+| `input-box-idle` | Verified. The input box is a `❯` or `>` line between two horizontal rules, with or without a greyed-out suggested prompt in it. Several unsent lines may sit in it, and `/rename` writes the session's name into the upper rule. |
+| `busy-spinner` | Verified. The spinner is a glyph and some text ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. The text is not always one word: six of Claude Code's 187 verbs are like `Dilly-dallying`, and `spinnerVerbs` in its settings takes any phrase. During a task list it is the current task (`✻ Count to two… (6s · ↓ 786 tokens)`). |
 | `signed-out` | Verified on an expired login (`Please run /login`). Claude Code sits at its input box and refuses everything until a person signs in, so this is NEEDS YOU and not idle. It holds only while the refusal is the last thing above the input box. Enter does nothing at an empty input box, so it has an `instead`. |
-| `permission-prompt` | Verified on the file-write prompt (`Do you want to create hello.txt?`) and the shell-command prompt (`Do you want to proceed?`). `approve` (Enter) picks "1. Yes"; `deny` (Esc) cancels. |
-| `numbered-choice` | Verified on the AskUserQuestion menu (`> 1. Red`). |
-| `trust-prompt` | **Not seen live.** Claude Code showed no trust dialog on the capturing machine, even in a new git repository with a project `.mcp.json`, so the pattern is still the documented question. |
+| `permission-prompt` | Verified on the file-write prompt (`Do you want to create hello.txt?`) and the shell-command prompt (`Do you want to proceed?`). `approve` (Enter) picks "1. Yes"; `deny` (Esc) cancels. Also with a task list beneath it, and in a terminal 60 columns wide. |
+| `plan-approval` | Verified on the end of a turn in plan mode (`Would you like to proceed?`). Its first option is "Yes, auto-accept edits", more than a bare yes should grant, so it has an `instead`. |
+| `numbered-choice` | Verified on the AskUserQuestion menu (`> 1. Red`), also with four options and a task list beneath it. |
+| `trust-prompt` | **Not seen live.** Claude Code showed no trust dialog on the capturing machine, even in a new git repository with a project `.mcp.json`, so the pattern is the documented question and the wording found in the v2.1.142 program. |
 | `new_session_args` / `resume` | Verified: a session started with `--session-id`, lost in an engine crash and resumed with `--resume`, comes back showing the conversation it had. |
 
 The two dialog rules require Claude Code's dialog footer, `Esc to cancel`, after
@@ -203,8 +216,9 @@ Either left an idle session marked NEEDS YOU for as long as the text stayed on
 screen. Only a dialog has the footer.
 
 The spinner rule used to want exactly one plain word, which every captured screen
-happened to have. Now and then an agent at work read as idle for a whole turn. When
-a program picks its words at random, find out what it picks from.
+happened to have. The verb is picked at random and not always one word, and a task
+list replaces it with a sentence, so an agent at work read as idle for whole turns.
+When a program chooses its words, find out what it chooses from.
 
 The idle rule has been wrong twice in ways no fixture would have caught: first
 it expected a `│ >` bordered box that no longer exists, then Claude Code
