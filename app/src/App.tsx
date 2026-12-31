@@ -119,9 +119,10 @@ export default function App() {
       if (!allowed) return;
       for (const s of fresh) {
         const where = s.branch ? ` on ${s.branch}` : "";
+        const prompt = s.rule ? `Waiting on a prompt (${s.rule}).` : "Waiting on a prompt.";
         sendNotification({
           title: `${list.indexOf(s)}:${s.agent}${where} needs you`,
-          body: s.rule ? `Waiting on a prompt (${s.rule}).` : "Waiting on a prompt.",
+          body: s.instead ? `To do: ${s.instead}.` : prompt,
         });
       }
     })().catch(() => {});
@@ -443,7 +444,7 @@ export default function App() {
   // Screen readers hear the bell too.
   const announce = list
     .filter(blocked)
-    .map((s) => `${list.indexOf(s)} ${s.agent} needs you`)
+    .map((s) => `${list.indexOf(s)} ${s.agent} needs you${s.instead ? `: ${s.instead}` : ""}`)
     .join(". ");
 
   const arrangement = layout(view);
