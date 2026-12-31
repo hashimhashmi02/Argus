@@ -152,6 +152,7 @@ mod tests {
             since_ms: 1_000,
             status_for_ms: 0,
             rule: None,
+            instead: None,
             pid: None,
             exit_code: None,
             lost: false,

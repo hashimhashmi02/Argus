@@ -22,6 +22,7 @@ fn session() -> SessionInfo {
         since_ms: 1500,
         status_for_ms: 240_000,
         rule: Some("permission-prompt".into()),
+        instead: None,
         pid: Some(4242),
         exit_code: None,
         lost: false,
@@ -306,6 +307,22 @@ fn remote_watchers_is_absent_until_somebody_is_watching() {
     let from_an_older_engine: SessionInfo =
         serde_json::from_str(&json(&watched).replace(r#","remote_watchers":2"#, "")).unwrap();
     assert_eq!(from_an_older_engine.remote_watchers, 0);
+}
+
+#[test]
+fn what_to_do_instead_is_absent_when_an_answer_will_do() {
+    // Both ways round again, as for `remote_watchers`.
+    assert!(!json(&session()).contains("instead"));
+
+    let signed_out = SessionInfo {
+        instead: Some("sign in".into()),
+        ..session()
+    };
+    assert!(json(&signed_out).contains(r#""instead":"sign in""#));
+
+    let from_an_older_engine: SessionInfo =
+        serde_json::from_str(&json(&signed_out).replace(r#""instead":"sign in","#, "")).unwrap();
+    assert_eq!(from_an_older_engine.instead, None);
 }
 
 #[test]

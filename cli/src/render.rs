@@ -269,6 +269,7 @@ mod tests {
             since_ms: 0,
             status_for_ms: for_secs * 1000,
             rule: None,
+            instead: None,
             pid: Some(100),
             exit_code: None,
             lost: false,

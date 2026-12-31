@@ -809,6 +809,7 @@ fn summary(entry: &Entry<SessionHandle>) -> SessionInfo {
                 since_ms: snapshot.since.saturating_since(Timestamp::ZERO).as_millis() as u64,
                 status_for_ms: handle.status_age().as_millis() as u64,
                 rule: snapshot.rule,
+                instead: None,
                 pid: snapshot.pid,
                 exit_code: snapshot.exit_code,
                 lost: false,
@@ -829,6 +830,7 @@ fn summary(entry: &Entry<SessionHandle>) -> SessionInfo {
             // path uses did not survive the restart.
             status_for_ms: now_unix_ms().saturating_sub(record.status_since_unix_ms),
             rule: record.rule.clone(),
+            instead: None,
             pid: None,
             exit_code: record.exit_code,
             lost: record.lost,
@@ -847,6 +849,7 @@ fn summary(entry: &Entry<SessionHandle>) -> SessionInfo {
             since_ms: 0,
             status_for_ms: 0,
             rule: None,
+            instead: None,
             pid: None,
             exit_code: None,
             lost: true,
