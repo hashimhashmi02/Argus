@@ -357,6 +357,23 @@ grace period. Then, with the rule added, typing alone moved a shell out of idle 
 the race was gone. The test that guards it answers a question, and was checked by
 setting the grace period to zero and watching it fail.
 
+**Trying it on a real agent found what the tests could not** (step 24). Claude Code
+v2.1.142, driven by `send --wait`:
+
+- A wait came back after four seconds saying nothing had changed, though the prompt
+  had been answered. The spinner rule accepted one plain word, and the verb is drawn
+  at random from 187, six of which are like `Dilly-dallying`. `spinnerVerbs` in a
+  project's settings pins the verb, which turned one turn in thirty into every turn.
+- The login on that machine had expired. Every prompt was refused within three
+  seconds and the session went back to its input box, so the wait reported `idle` and
+  exited 0. It is now NEEDS YOU. The window still offers `y` and `n` for it, as it does
+  for everything that needs you; they do nothing, and the rule's name in the pane's
+  header is what says why.
+- `send 3f "..." --wait` typed `--wait` at the agent. Everything after the first word
+  of text is text, so that `send 3f cargo test --release` needs no quotes. `send` now
+  refuses its own options there. It does not honour them, because `--json` or
+  `--timeout` in that position may well belong to the command being typed.
+
 ### Why a named pipe
 
 Named pipes are the native Windows IPC primitive and they carry an ACL, so
@@ -1056,6 +1073,7 @@ Each step is a working, runnable checkpoint — not a half-finished layer.
 | 21 | The window starts the engine with remote watching on, and says why when a start fails | **done** |
 | 22 | `wait`, and `--wait` on `send`, `approve` and `deny`, so a script can follow an agent | **done** |
 | 23 | `argus-cli start`: the engine in the background without a window, from one shared launcher | **done** |
+| 24 | Waiting tried against real Claude Code: any spinner text counts as work, an expired login needs you, and `send` refuses options it would have typed | **done** |
 
 The UI is last on purpose. A UI built on an unstable protocol locks in the
 mistakes of that protocol.
