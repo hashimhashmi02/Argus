@@ -257,6 +257,10 @@ argus-cli wait 3f --timeout 60
 argus-cli send 3f --wait "run the tests and fix what fails"
 ```
 
+Options go before the text. After it they would be typed into the session, so
+`send` refuses them there; quote the text if you mean to type one. Git Bash turns
+a leading `/` into a Windows path: set `MSYS_NO_PATHCONV=1` before sending `/clear`.
+
 Use `--wait` rather than a separate `wait` straight after. For a moment after the
 keys arrive the session still looks idle, and `wait` on its own would come back on
 that. If nothing about the session changes for four seconds, `--wait` returns and
@@ -264,6 +268,9 @@ says so.
 
 `--for needs-you` waits for one status only, and can be repeated. Exit codes: 0 when
 it gets there, 4 when `--timeout` runs out, 1 if the session finishes first.
+
+Stopping is not succeeding. `NEEDS YOU` with `(rule: signed-out)` means Claude Code
+refused the prompt because its login has expired: run `/login` in that session.
 
 An agent is only seen to be working if its [manifest](manifests/README.md) has a
 rule for it. The two that ship do.
