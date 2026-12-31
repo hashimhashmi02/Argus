@@ -23,6 +23,7 @@ How each was reached:
 | `question-menu-tasks` | The same with four options, during a turn with a task list. 50 rows |
 | `permission-tasks` | The file-write prompt during a turn with a task list. 50 rows |
 | `permission-narrow` | The same in a terminal 60 columns wide, where the question wraps |
+| `plan-approval` | Asked for a plan in plan mode. 40 rows |
 | `idle-numbered-prompt-echoed` | Sent a prompt that starts `1.`; answered, idle, the prompt still on screen |
 | `idle-question-in-reply` | Asked to reply with a question; answered, idle, the question on screen |
 

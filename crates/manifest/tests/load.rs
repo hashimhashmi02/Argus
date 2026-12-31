@@ -455,6 +455,8 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         // read as working.
         ("question-menu-tasks", Status::NeedsYou, "numbered-choice"),
         ("permission-tasks", Status::NeedsYou, "permission-prompt"),
+        // No "Esc to cancel" on this one, so it read as idle.
+        ("plan-approval", Status::NeedsYou, "plan-approval"),
         // Sixty columns wide, where the question takes two lines.
         ("permission-narrow", Status::NeedsYou, "permission-prompt"),
         // Text that only looks like a prompt: a numbered list in what the user
@@ -837,6 +839,16 @@ fn a_dialog_with_the_conversation_going_on_below_it_is_over() {
             "{since}"
         );
     }
+}
+
+#[test]
+fn a_plan_is_not_approved_with_a_bare_yes() {
+    // Its first option is "Yes, auto-accept edits", which is what Enter would
+    // pick. That is a decision to make in front of the plan.
+    assert!(claude().instead("plan-approval").is_some());
+
+    let quoted = claude_bottom(&["● Would you like to proceed?"], "❯");
+    assert_eq!(claude().classify(&quoted).status, Some(Status::Idle));
 }
 
 const SIGNED_OUT: &str = "  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.";
