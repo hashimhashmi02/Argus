@@ -178,26 +178,7 @@ fn agent_from_elsewhere() -> Agent {
 
 /// An engine holding the shell plus an agent that cannot start here.
 fn start_with_an_agent_from_elsewhere(label: &str) -> Running {
-    let pipe = unique_pipe_name(label);
-    let engine = Arc::new(Engine::new([shell_agent(), agent_from_elsewhere()]).unwrap());
-    let server = Server::bind(&pipe).unwrap();
-    let (stop, stopped) = oneshot::channel::<()>();
-
-    let serving = Arc::clone(&engine);
-    tokio::spawn(async move {
-        let _ = server
-            .run(serving, async {
-                let _ = stopped.await;
-            })
-            .await;
-    });
-
-    Running {
-        pipe,
-        engine,
-        _stop: stop,
-        _invited: Vec::new(),
-    }
+    start_agents(label, [shell_agent(), agent_from_elsewhere()])
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -251,8 +232,12 @@ async fn an_agent_that_cannot_start_here_is_listed_and_refused_by_name() {
 }
 
 fn start(label: &str) -> Running {
+    start_agents(label, [shell_agent()])
+}
+
+fn start_agents(label: &str, agents: impl IntoIterator<Item = Agent>) -> Running {
     let pipe = unique_pipe_name(label);
-    let engine = Arc::new(Engine::new([shell_agent()]).unwrap());
+    let engine = Arc::new(Engine::new(agents).unwrap());
     let server = Server::bind(&pipe).unwrap();
     let (stop, stopped) = oneshot::channel::<()>();
 
