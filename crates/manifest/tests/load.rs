@@ -824,6 +824,10 @@ fn a_signed_out_claude_needs_you_until_something_else_happens() {
     let matched = claude().classify(&claude_bottom(&refused, "❯"));
     assert_eq!(matched.status, Some(Status::NeedsYou));
     assert_eq!(matched.rule.as_deref(), Some("signed-out"));
+    // Enter does nothing at an empty input box, so there is nothing to approve.
+    let instead = claude().instead("signed-out").map(str::to_owned);
+    assert_eq!(instead.as_deref(), Some("run /login in this session"));
+    assert_eq!(claude().instead("permission-prompt"), None);
 
     // The refusal stays on screen after it stops being true. What was sent next
     // is what says so.

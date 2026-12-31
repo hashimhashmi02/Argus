@@ -50,7 +50,8 @@
       "name": "signed-out",
       "status": "needs_you",
       "pattern": "(?m)⎿[^\\n]*Please run /login[^\\n]*\\n(?:[^\\n❯>●][^\\n]*\\n|\\n)*─{20,}\\n[>❯]",
-      "priority": 40
+      "priority": 40,
+      "instead": "run /login in this session"
     },
     {
       "name": "input-box-idle",
