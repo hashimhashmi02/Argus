@@ -360,8 +360,8 @@ setting the grace period to zero and watching it fail.
 **Trying it on a real agent found what the tests could not** (step 24). Claude Code
 v2.1.142, driven by `send --wait`:
 
-- A wait came back after four seconds saying nothing had changed, though the prompt
-  had been answered. The spinner rule accepted one plain word, and the verb is drawn
+- A wait came back after four seconds saying nothing had changed, though Claude had
+  worked on the prompt. The spinner rule accepted one plain word, and the verb is drawn
   at random from 187, six of which are like `Dilly-dallying`. `spinnerVerbs` in a
   project's settings pins the verb, which turned one turn in thirty into every turn.
 - The login on that machine had expired. Every prompt was refused within three
