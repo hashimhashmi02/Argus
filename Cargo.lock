@@ -123,7 +123,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "argus-app"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "argus-control-server",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "argus-cli"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "argus-control-server",
@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "argus-control-server"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argus-protocol",
  "libc",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "argus-engine"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "argus-control-server",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "argus-launcher"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "argus-control-server",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "argus-manifest"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argus-reducer",
  "regex",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "argus-protocol"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argus-reducer",
  "serde",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "argus-pty"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "portable-pty",
@@ -234,14 +234,14 @@ dependencies = [
 
 [[package]]
 name = "argus-reducer"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "argus-registry"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argus-reducer",
  "serde",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "argus-session"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "argus-manifest",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "argus-terminal-emu"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
