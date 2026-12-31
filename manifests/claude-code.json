@@ -27,9 +27,9 @@
     {
       "name": "trust-prompt",
       "status": "needs_you",
-      "pattern": "Do you trust the files in this folder\\?",
+      "pattern": "Do you trust the files in this folder\\?|Is\\s+this\\s+a\\s+project\\s+you\\s+created\\s+or\\s+one\\s+you\\s+trust\\?",
       "priority": 100,
-      "region": { "last_lines": 16 }
+      "region": { "last_lines": 24 }
     },
     {
       "name": "plan-approval",

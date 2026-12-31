@@ -872,6 +872,21 @@ fn claude_explaining_how_to_interrupt_it_is_not_working() {
     assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
 }
 
+#[test]
+fn the_trust_question_is_known_by_its_current_wording() {
+    // Not a capture: no folder on the machine these screens come from has ever
+    // brought it up. The words are read out of the program, v2.1.142.
+    let screen = [
+        " Quick safety check: Is this a project you created or one you trust?",
+        " (Like your own code, a well-known open source project, or work from your team).",
+        "",
+        " ❯ 1. Yes, I trust this folder",
+        "   2. No, exit",
+    ];
+    let matched = claude().classify(&screen);
+    assert_eq!(matched.rule.as_deref(), Some("trust-prompt"));
+}
+
 const SIGNED_OUT: &str = "  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.";
 
 #[test]
