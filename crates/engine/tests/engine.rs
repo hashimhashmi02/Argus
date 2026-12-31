@@ -987,7 +987,12 @@ async fn a_prompt_no_answer_settles_says_what_to_do_and_refuses_one() {
     }
 
     // Dealt with, it is an ordinary session again.
-    let clear = if cfg!(windows) { "cls\r" } else { "clear\r" };
+    // Not `clear`, which needs a `TERM` it has heard of.
+    let clear = if cfg!(windows) {
+        "cls\r"
+    } else {
+        "printf '\\033[2J\\033[H'\r"
+    };
     client.call(send(clear)).await.unwrap();
     let view = poll_until(&mut client, &id, "a clean prompt", |v| {
         v.session.status == Status::Idle
