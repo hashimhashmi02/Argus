@@ -403,7 +403,7 @@ fn every_shipped_manifest_loads() {
 fn the_claude_code_manifest_classifies_a_busy_screen() {
     let agent = Agent::from_path(manifest_dir().join("claude-code.json")).unwrap();
 
-    let screen = ["", "* Thinking... (3s - esc to interrupt)", ""];
+    let screen = ["", "* Thinking… (3s · ↓ 12 tokens)", ""];
 
     let matched = agent.classify(&screen);
     assert_eq!(matched.status, Some(Status::Working));
@@ -437,6 +437,10 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         // of these read as idle for as long as Claude worked.
         ("working-spinner-hyphen", Status::Working, "busy-spinner"),
         ("working-spinner-words", Status::Working, "busy-spinner"),
+        // A task list and queued messages, or a task list and one more status
+        // line, put the spinner more than twelve lines up.
+        ("working-tasks-queued", Status::Working, "busy-spinner"),
+        ("working-tasks-plan-mode", Status::Working, "busy-spinner"),
         (
             "permission-create-file",
             Status::NeedsYou,
@@ -849,6 +853,18 @@ fn a_plan_is_not_approved_with_a_bare_yes() {
 
     let quoted = claude_bottom(&["● Would you like to proceed?"], "❯");
     assert_eq!(claude().classify(&quoted).status, Some(Status::Idle));
+}
+
+#[test]
+fn a_spinner_left_behind_by_a_redraw_is_not_work() {
+    let screen = claude_bottom(&["✻ Considering… (3s)", "● Done.", "✻ Worked for 4s"], "❯");
+    assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
+}
+
+#[test]
+fn claude_explaining_how_to_interrupt_it_is_not_working() {
+    let screen = claude_bottom(&["● Press esc to interrupt me.", "✻ Worked for 1s"], "❯");
+    assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
 }
 
 const SIGNED_OUT: &str = "  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.";

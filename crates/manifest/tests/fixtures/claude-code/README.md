@@ -13,6 +13,8 @@ How each was reached:
 | `working-spinner` | Asked to create a file; thinking, spinner running |
 | `working-spinner-hyphen` | The same moment with the verb `Dilly-dallying`, chosen through `spinnerVerbs` in the project's settings. It is one of Claude Code's own |
 | `working-spinner-words` | The same, with a phrase a user could have put there: `Running the tests` |
+| `working-tasks-queued` | A turn with a task list, and two messages sent meanwhile. 50 rows |
+| `working-tasks-plan-mode` | A turn with a task list, in plan mode. 40 rows |
 | `permission-create-file` | Asked to create `hello.txt`: the file-write prompt |
 | `idle-after-approve` | `argus-cli approve` on that prompt: the file was written |
 | `idle-with-suggestion` | Idle, with Claude Code's suggested next prompt greyed into the input box |
