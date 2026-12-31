@@ -185,7 +185,8 @@ as test fixtures in `crates/manifest/tests/fixtures/claude-code/`:
 | Rule | Status |
 |---|---|
 | `input-box-idle` | Verified. The input box is a `❯` or `>` line between two horizontal rules, with or without a greyed-out suggested prompt in it. |
-| `busy-spinner` | Verified. The spinner is a glyph and a verb ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. |
+| `busy-spinner` | Verified. The spinner is a glyph and some text ending in `…` (`· Manifesting…`); the finished-turn summary (`✻ Churned for 2s`) has no ellipsis and correctly does not match. The text is not always one word: six of Claude Code's 187 verbs are like `Dilly-dallying`, and `spinnerVerbs` in its settings takes any phrase. |
+| `signed-out` | Verified on an expired login (`Please run /login`). Claude Code sits at its input box and refuses everything until a person signs in, so this is NEEDS YOU and not idle. It holds only while the refusal is the last thing above the input box. Signing in is up to you: `approve` and `deny` do nothing here. |
 | `permission-prompt` | Verified on the file-write prompt (`Do you want to create hello.txt?`) and the shell-command prompt (`Do you want to proceed?`). `approve` (Enter) picks "1. Yes"; `deny` (Esc) cancels. |
 | `numbered-choice` | Verified on the AskUserQuestion menu (`> 1. Red`). |
 | `trust-prompt` | **Not seen live.** Claude Code showed no trust dialog on the capturing machine, even in a new git repository with a project `.mcp.json`, so the pattern is still the documented question. |
@@ -197,6 +198,10 @@ what they match. Without it, both matched plain text. Your own prompt starting
 reply in which Claude asks "Do you want to…?" reads like the permission prompt.
 Either left an idle session marked NEEDS YOU for as long as the text stayed on
 screen. Only a dialog has the footer.
+
+The spinner rule used to want exactly one plain word, which every captured screen
+happened to have. Now and then an agent at work read as idle for a whole turn. When
+a program picks its words at random, find out what it picks from.
 
 The idle rule has been wrong twice in ways no fixture would have caught: first
 it expected a `│ >` bordered box that no longer exists, then Claude Code

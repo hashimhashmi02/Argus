@@ -42,9 +42,15 @@
     {
       "name": "busy-spinner",
       "status": "working",
-      "pattern": "esc to interrupt|(?m)^[✻✶✳✢✽·*] \\w+…",
+      "pattern": "esc to interrupt|(?m)^[✻✶✳✢✽·*] [^\\n…]+…",
       "priority": 50,
       "region": { "last_lines": 12 }
+    },
+    {
+      "name": "signed-out",
+      "status": "needs_you",
+      "pattern": "(?m)⎿[^\\n]*Please run /login[^\\n]*\\n(?:[^\\n❯>●][^\\n]*\\n|\\n)*─{20,}\\n[>❯]",
+      "priority": 40
     },
     {
       "name": "input-box-idle",

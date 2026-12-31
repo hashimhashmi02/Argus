@@ -11,11 +11,14 @@ How each was reached:
 |---|---|
 | `idle-welcome` | A fresh session in a new folder, settled at its input box |
 | `working-spinner` | Asked to create a file; thinking, spinner running |
+| `working-spinner-hyphen` | The same moment with the verb `Dilly-dallying`, chosen through `spinnerVerbs` in the project's settings. It is one of Claude Code's own |
+| `working-spinner-words` | The same, with a phrase a user could have put there: `Running the tests` |
 | `permission-create-file` | Asked to create `hello.txt`: the file-write prompt |
 | `idle-after-approve` | `argus-cli approve` on that prompt: the file was written |
 | `idle-with-suggestion` | Idle, with Claude Code's suggested next prompt greyed into the input box |
 | `permission-bash` | Asked to run `mkdir probe-dir`: the shell-command prompt |
 | `idle-after-deny` | `argus-cli deny` on that prompt: cancelled, nothing created |
+| `signed-out` | Sent a prompt on a machine whose Claude Code login had expired |
 | `question-menu` | Asked to use its AskUserQuestion tool: a multiple-choice question |
 | `idle-numbered-prompt-echoed` | Sent a prompt that starts `1.`; answered, idle, the prompt still on screen |
 | `idle-question-in-reply` | Asked to reply with a question; answered, idle, the question on screen |

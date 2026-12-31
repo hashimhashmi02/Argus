@@ -432,6 +432,11 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
     let expected = [
         ("idle-welcome", Status::Idle, "input-box-idle"),
         ("working-spinner", Status::Working, "busy-spinner"),
+        // Not every verb is one plain word. Six of the 187 have a hyphen or an
+        // apostrophe, and a user can put whole phrases in their settings. Both
+        // of these read as idle for as long as Claude worked.
+        ("working-spinner-hyphen", Status::Working, "busy-spinner"),
+        ("working-spinner-words", Status::Working, "busy-spinner"),
         (
             "permission-create-file",
             Status::NeedsYou,
@@ -441,6 +446,9 @@ fn real_claude_code_screens_are_classified_as_they_should_be() {
         ("idle-with-suggestion", Status::Idle, "input-box-idle"),
         ("permission-bash", Status::NeedsYou, "permission-prompt"),
         ("idle-after-deny", Status::Idle, "input-box-idle"),
+        // At its input box, which is all `idle` looks for, but it will refuse
+        // everything until a person signs in.
+        ("signed-out", Status::NeedsYou, "signed-out"),
         ("question-menu", Status::NeedsYou, "numbered-choice"),
         // Text that only looks like a prompt: a numbered list in what the user
         // typed, and a question in what Claude answered. Neither is waiting on
@@ -762,6 +770,8 @@ fn claude_with_its_spinner_up_is_working_even_though_the_input_box_shows() {
         "· Manifesting…",
         "✻ Propagating…",
         "* Whatchamacalliting…",
+        "✶ Beboppin'…",
+        "✽ Flambéing… (12s · ↑ 1.2k tokens)",
         "✢ Scurrying…",
     ] {
         let screen = claude_bottom(
@@ -791,7 +801,7 @@ fn claudes_finished_marker_is_not_mistaken_for_the_spinner() {
         let screen = claude_bottom(
             &[
                 "> Create a file named demo.txt in this folder.",
-                "  ⎿  Please run /login · API Error: 401 OAuth access token has expired.",
+                "● Created demo.txt.",
                 summary,
             ],
             ">",
@@ -804,6 +814,43 @@ fn claudes_finished_marker_is_not_mistaken_for_the_spinner() {
             matched.rule
         );
     }
+}
+
+const SIGNED_OUT: &str = "  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.";
+
+#[test]
+fn a_signed_out_claude_needs_you_until_something_else_happens() {
+    let refused = ["❯ Create demo.txt.", SIGNED_OUT, "", "✻ Worked for 2s"];
+    let matched = claude().classify(&claude_bottom(&refused, "❯"));
+    assert_eq!(matched.status, Some(Status::NeedsYou));
+    assert_eq!(matched.rule.as_deref(), Some("signed-out"));
+
+    // The refusal stays on screen after it stops being true. What was sent next
+    // is what says so.
+    let signed_in = [&refused[..], &["", "❯ /login", "  ⎿  Login successful"]].concat();
+    let retrying = [&refused[..], &["", "❯ Again.", "", "✻ Considering…"]].concat();
+    for (above, status) in [(signed_in, Status::Idle), (retrying, Status::Working)] {
+        let matched = claude().classify(&claude_bottom(&above, "❯"));
+        assert_eq!(matched.status, Some(status), "rule: {:?}", matched.rule);
+    }
+}
+
+#[test]
+fn claude_talking_about_signing_in_is_not_signed_out() {
+    // The same words in what a tool printed, with Claude's answer after them.
+    let screen = claude_bottom(
+        &[
+            "❯ Why does the build fail?",
+            "● Bash(cat build.log)",
+            "  ⎿  error: Please run /login",
+            "",
+            "● The build log says to run /login first.",
+            "",
+            "✻ Worked for 3s",
+        ],
+        "❯",
+    );
+    assert_eq!(claude().classify(&screen).status, Some(Status::Idle));
 }
 
 #[test]

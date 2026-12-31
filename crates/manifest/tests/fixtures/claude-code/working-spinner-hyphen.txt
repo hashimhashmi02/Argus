@@ -1,0 +1,29 @@
+
+╭─── Claude Code v2.1.142 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                   Welcome back!                    │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                                      │
+│                      ▝▜█████▛▘                     │ Bug fixes and reliability improvements                          │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                          │
+│       Opus 4.7 (1M context) · Claude Pro ·         │ Cost estimates (`/cost`, status line, `--max-budget-usd`) now … │
+│          user@example.com's Organization           │ /release-notes for more                                         │
+│                    ~\code\demo                     │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ Reply with one word: ready
+  ⎿  Please run /login · API Error: 401 OAuth access token has expired. Re-authenticate to continue.
+
+✻ Dilly-dallying for 2s
+
+❯ Reply with one word: ready
+  ⎿  Retrying in 2s · attempt 2/10 · API_TIMEOUT_MS=900000ms, try increasing it
+
+
+✶ Dilly-dallying…
+  ⎿  Tip: Run claude --continue or claude --resume to resume a conversation
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN] ⛏  851.1k
